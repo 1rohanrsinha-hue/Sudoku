@@ -414,30 +414,32 @@ class _NotesToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final iconLabelColor =
+        active ? Colors.white : const Color(0xFF555E70);
     return GestureDetector(
       onTap: onToggle,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        height: 40,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(
           color: active ? const Color(0xFF1A6FC4) : const Color(0xFFF0F4FF),
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(8),
+          border: active
+              ? null
+              : Border.all(color: const Color(0xFFBBC4D4), width: 1.5),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              Icons.edit_outlined,
-              size: 15,
-              color: active ? Colors.white : const Color(0xFF555E70),
-            ),
+            Icon(Icons.edit_outlined, size: 15, color: iconLabelColor),
             const SizedBox(width: 5),
             Text(
               'Notes',
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: active ? Colors.white : const Color(0xFF555E70),
+                color: iconLabelColor,
               ),
             ),
           ],

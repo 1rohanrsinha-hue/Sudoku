@@ -30,7 +30,41 @@ The engine is complete — a standalone pure-Dart package, fully unit-tested. Al
 - **Generator** (`lib/src/generator.dart`) — DONE. Builds a random complete solution (seeded MRV with shuffled digits), then digs holes in random order, keeping each removal only when `countSolutions(limit: 2) == 1`. Returns `GeneratedPuzzle(puzzle, solution)`. Supports optional `targetClues` and `seed`. 11 tests passing.
 - **Difficulty grading** (`lib/src/difficulty.dart`) — DONE. Technique-based grader: naked single, hidden single, naked pair, hidden pair, pointing pair/box-line reduction; grades by hardest technique required; stalled puzzles split by clue-count proxy (see Known deviations below). Tier mapping: 9×9 = all five tiers; 6×6 = Beginner→Hard only (never Expert). 27 tests passing.
 
-**Next: Phase A — Flutter app scaffold + board rendering.**
+**Phase A — Flutter scaffold complete and running on iOS simulator.**
+
+---
+
+## Flutter app build status (`app/`)
+
+The Flutter app is scaffolded in `app/` with the engine wired as a path dependency
+(`engine: path: ../engine` in `app/pubspec.yaml`). Confirmed running on iOS 26.5
+simulator (iPhone 17 Pro Max, UDID `6403EB91-6440-4796-B2BD-025D0DAF5186`).
+
+**Repo:** single mono-repo at `sudoku-app/` (engine's separate `.git` was removed;
+history folded in). 6 commits total, latest: `78883d1 Phase B step 4: notes /
+pencil-mark mode`.
+
+### Phase B progress (interactive gameplay)
+- ✅ **Step 1** — Cell selection + row/column/box zone highlighting
+- ✅ **Step 2** — Number input (on-screen pad, digit entry, erase)
+- ✅ **Step 3** — Conflict detection: red digits + shake animation on bad entry
+- ✅ **Step 4** — Notes / pencil-marks mode with toggle
+- ⬜ **Step 5** — Undo / redo ← **next task**
+
+### Architecture decisions (`app/lib/main.dart`)
+- **Board rendering:** `CustomPaint` + `_GridPainter` (single canvas pass), not
+  widget-per-cell. `GestureDetector` on the canvas with hit-testing:
+  `cellSize = constraints.maxWidth / config.size`.
+- **Givens:** tracked app-side as `List<List<bool>> _isGiven` — a snapshot of
+  non-zero cells captured at load time. The engine's `Board` doesn't flag givens;
+  the app layer owns that distinction.
+- **Repaints:** `_boardVersion: int` increments on every value or notes change and
+  is passed into `_GridPainter`; `shouldRepaint` checks it. Shake animation drives
+  its own repaints via `super(repaint: shakeAnimation)` on the painter, independent
+  of setState.
+- **Notes:** `List<List<Set<int>>> _notes` parallel to the board; cleared on final
+  value entry. Mini-grid positions use `config.boxRows/boxCols` so both 6×6 and 9×9
+  lay out correctly without special-casing.
 
 ---
 
