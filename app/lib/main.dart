@@ -24,12 +24,18 @@ class PuzzleScreen extends StatefulWidget {
   State<PuzzleScreen> createState() => _PuzzleScreenState();
 }
 
-class _PuzzleScreenState extends State<PuzzleScreen> {
+class _PuzzleScreenState extends State<PuzzleScreen>
+    with SingleTickerProviderStateMixin {
   late final GridConfig _config;
   late final Board _puzzle;
   late final List<List<bool>> _isGiven;
   (int, int)? _selected;
   int _boardVersion = 0;
+
+  // Shake animation — only the most-recently-conflicted cell gets an offset.
+  late final AnimationController _shakeController;
+  late final Animation<double> _shakeAnimation;
+  (int, int)? _shakingCell;
 
   @override
   void initState() {
@@ -41,6 +47,25 @@ class _PuzzleScreenState extends State<PuzzleScreen> {
       _config.size,
       (r) => List.generate(_config.size, (c) => !_puzzle.isEmpty(r, c)),
     );
+
+    _shakeController = AnimationController(
+      duration: const Duration(milliseconds: 300),
+      vsync: this,
+    );
+    // right → left → smaller right → settle: a damped single bounce.
+    _shakeAnimation = TweenSequence<double>([
+      TweenSequenceItem(tween: Tween(begin: 0.0, end: 6.0), weight: 1),
+      TweenSequenceItem(tween: Tween(begin: 6.0, end: -6.0), weight: 2),
+      TweenSequenceItem(tween: Tween(begin: -6.0, end: 3.0), weight: 2),
+      TweenSequenceItem(tween: Tween(begin: 3.0, end: -2.0), weight: 2),
+      TweenSequenceItem(tween: Tween(begin: -2.0, end: 0.0), weight: 1),
+    ]).animate(_shakeController);
+  }
+
+  @override
+  void dispose() {
+    _shakeController.dispose();
+    super.dispose();
   }
 
   void _onCellTap(int row, int col) {
@@ -57,6 +82,11 @@ class _PuzzleScreenState extends State<PuzzleScreen> {
       _puzzle.setValue(r, c, digit);
       _boardVersion++;
     });
+    // Conflict check after placement: isValidPlacement checks peers, not self.
+    if (!_puzzle.isValidPlacement(r, c, digit)) {
+      _shakingCell = (r, c);
+      _shakeController.forward(from: 0.0);
+    }
   }
 
   void _onErase() {
@@ -88,6 +118,8 @@ class _PuzzleScreenState extends State<PuzzleScreen> {
                       isGiven: _isGiven,
                       selected: _selected,
                       boardVersion: _boardVersion,
+                      shakeAnimation: _shakeAnimation,
+                      shakingCell: _shakingCell,
                       onCellTap: _onCellTap,
                     ),
                   ),
@@ -119,6 +151,8 @@ class SudokuGrid extends StatelessWidget {
     required this.isGiven,
     required this.selected,
     required this.boardVersion,
+    required this.shakeAnimation,
+    required this.shakingCell,
     required this.onCellTap,
   });
 
@@ -127,6 +161,8 @@ class SudokuGrid extends StatelessWidget {
   final List<List<bool>> isGiven;
   final (int, int)? selected;
   final int boardVersion;
+  final Animation<double> shakeAnimation;
+  final (int, int)? shakingCell;
   final void Function(int row, int col) onCellTap;
 
   @override
@@ -152,6 +188,8 @@ class SudokuGrid extends StatelessWidget {
               isGiven: isGiven,
               selected: selected,
               boardVersion: boardVersion,
+              shakeAnimation: shakeAnimation,
+              shakingCell: shakingCell,
             ),
           ),
         );
@@ -167,13 +205,17 @@ class _GridPainter extends CustomPainter {
     required this.isGiven,
     required this.selected,
     required this.boardVersion,
-  });
+    required this.shakeAnimation,
+    required this.shakingCell,
+  }) : super(repaint: shakeAnimation); // animation frames drive repaints directly
 
   final GridConfig config;
   final Board puzzle;
   final List<List<bool>> isGiven;
   final (int, int)? selected;
   final int boardVersion;
+  final Animation<double> shakeAnimation;
+  final (int, int)? shakingCell;
 
   static const _thin = 1.0;
   static const _thick = 3.0;
@@ -232,13 +274,24 @@ class _GridPainter extends CustomPainter {
         if (v == 0) continue;
 
         final given = isGiven[r][c];
+        final conflict = !given && !puzzle.isValidPlacement(r, c, v);
+
+        // Horizontal shake offset applies only to the most-recently-shaken cell.
+        final isShaking =
+            shakingCell != null && r == shakingCell!.$1 && c == shakingCell!.$2;
+        final xShake = isShaking ? shakeAnimation.value : 0.0;
+
         final tp = TextPainter(
           text: TextSpan(
             text: '$v',
             style: TextStyle(
               fontSize: cellSize * 0.55,
               fontWeight: given ? FontWeight.w700 : FontWeight.w500,
-              color: given ? Colors.black : const Color(0xFF1A6FC4),
+              color: given
+                  ? Colors.black
+                  : conflict
+                      ? const Color(0xFFD32F2F)
+                      : const Color(0xFF1A6FC4),
             ),
           ),
           textDirection: TextDirection.ltr,
@@ -247,7 +300,7 @@ class _GridPainter extends CustomPainter {
         tp.paint(
           canvas,
           Offset(
-            c * cellSize + (cellSize - tp.width) / 2,
+            c * cellSize + (cellSize - tp.width) / 2 + xShake,
             r * cellSize + (cellSize - tp.height) / 2,
           ),
         );
@@ -265,7 +318,9 @@ class _GridPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_GridPainter old) =>
-      old.selected != selected || old.boardVersion != boardVersion;
+      old.selected != selected ||
+      old.boardVersion != boardVersion ||
+      old.shakingCell != shakingCell;
 }
 
 // ── Number pad ────────────────────────────────────────────────────────────────
