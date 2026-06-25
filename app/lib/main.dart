@@ -5,6 +5,12 @@ void main() {
   runApp(const SudokuApp());
 }
 
+class _GameSnapshot {
+  final Board board;
+  final List<List<Set<int>>> notes;
+  const _GameSnapshot(this.board, this.notes);
+}
+
 class SudokuApp extends StatelessWidget {
   const SudokuApp({super.key});
 
@@ -27,12 +33,15 @@ class PuzzleScreen extends StatefulWidget {
 class _PuzzleScreenState extends State<PuzzleScreen>
     with SingleTickerProviderStateMixin {
   late final GridConfig _config;
-  late final Board _puzzle;
+  late Board _puzzle;
   late final List<List<bool>> _isGiven;
-  late final List<List<Set<int>>> _notes;
+  late List<List<Set<int>>> _notes;
   (int, int)? _selected;
   bool _notesMode = false;
   int _boardVersion = 0;
+
+  final List<_GameSnapshot> _undoStack = [];
+  final List<_GameSnapshot> _redoStack = [];
 
   late final AnimationController _shakeController;
   late final Animation<double> _shakeAnimation;
@@ -72,6 +81,41 @@ class _PuzzleScreenState extends State<PuzzleScreen>
     super.dispose();
   }
 
+  _GameSnapshot _snapshot() => _GameSnapshot(
+        _puzzle.copy(),
+        List.generate(_config.size,
+            (r) => List.generate(_config.size, (c) => Set.of(_notes[r][c]))),
+      );
+
+  void _pushUndo() {
+    _undoStack.add(_snapshot());
+    _redoStack.clear();
+  }
+
+  void _undo() {
+    if (_undoStack.isEmpty) return;
+    setState(() {
+      _redoStack.add(_snapshot());
+      final s = _undoStack.removeLast();
+      _puzzle = s.board;
+      _notes = List.generate(_config.size,
+          (r) => List.generate(_config.size, (c) => Set.of(s.notes[r][c])));
+      _boardVersion++;
+    });
+  }
+
+  void _redo() {
+    if (_redoStack.isEmpty) return;
+    setState(() {
+      _undoStack.add(_snapshot());
+      final s = _redoStack.removeLast();
+      _puzzle = s.board;
+      _notes = List.generate(_config.size,
+          (r) => List.generate(_config.size, (c) => Set.of(s.notes[r][c])));
+      _boardVersion++;
+    });
+  }
+
   void _onCellTap(int row, int col) {
     setState(() {
       _selected = (_selected == (row, col)) ? null : (row, col);
@@ -84,8 +128,8 @@ class _PuzzleScreenState extends State<PuzzleScreen>
     if (_isGiven[r][c]) return;
 
     if (_notesMode) {
-      // Notes only allowed in empty cells.
       if (!_puzzle.isEmpty(r, c)) return;
+      _pushUndo();
       setState(() {
         if (!_notes[r][c].add(digit)) _notes[r][c].remove(digit);
         _boardVersion++;
@@ -93,7 +137,10 @@ class _PuzzleScreenState extends State<PuzzleScreen>
       return;
     }
 
-    // Normal mode: place value, clear notes, conflict-check.
+    // Skip no-op so it doesn't pollute the undo stack.
+    if (_puzzle.valueAt(r, c) == digit) return;
+
+    _pushUndo();
     setState(() {
       _puzzle.setValue(r, c, digit);
       _notes[r][c].clear();
@@ -109,6 +156,9 @@ class _PuzzleScreenState extends State<PuzzleScreen>
     if (_selected == null) return;
     final (r, c) = _selected!;
     if (_isGiven[r][c]) return;
+    if (_notesMode && _notes[r][c].isEmpty) return;
+    if (!_notesMode && _puzzle.isEmpty(r, c)) return;
+    _pushUndo();
     setState(() {
       if (_notesMode) {
         _notes[r][c].clear();
@@ -129,7 +179,7 @@ class _PuzzleScreenState extends State<PuzzleScreen>
             Expanded(
               child: Center(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
                   child: AspectRatio(
                     aspectRatio: 1,
                     child: SudokuGrid(
@@ -147,12 +197,22 @@ class _PuzzleScreenState extends State<PuzzleScreen>
                 ),
               ),
             ),
-            // Notes toggle sits right-aligned between board and numpad.
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
                 children: [
+                  _ControlButton(
+                    icon: Icons.undo,
+                    label: 'Undo',
+                    onTap: _undoStack.isEmpty ? null : _undo,
+                  ),
+                  const SizedBox(width: 8),
+                  _ControlButton(
+                    icon: Icons.redo,
+                    label: 'Redo',
+                    onTap: _redoStack.isEmpty ? null : _redo,
+                  ),
+                  const Spacer(),
                   _NotesToggle(
                     active: _notesMode,
                     onToggle: () =>
@@ -162,7 +222,7 @@ class _PuzzleScreenState extends State<PuzzleScreen>
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 40),
               child: NumberPad(
                 config: _config,
                 onDigit: _onDigit,
@@ -402,6 +462,54 @@ class _GridPainter extends CustomPainter {
       old.selected != selected ||
       old.boardVersion != boardVersion ||
       old.shakingCell != shakingCell;
+}
+
+// ── Toolbar buttons (Undo / Redo) ─────────────────────────────────────────────
+
+class _ControlButton extends StatelessWidget {
+  const _ControlButton({
+    required this.icon,
+    required this.label,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onTap != null;
+    final fgColor =
+        enabled ? const Color(0xFF555E70) : const Color(0xFFBBC4D4);
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        height: 40,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF0F4FF),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: const Color(0xFFBBC4D4), width: 1.5),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 15, color: fgColor),
+            const SizedBox(width: 5),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: fgColor,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 // ── Notes toggle ──────────────────────────────────────────────────────────────
