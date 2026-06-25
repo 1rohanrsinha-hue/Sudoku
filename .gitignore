@@ -45,6 +45,9 @@ app.*.map.json
 *.iws
 .idea/
 
+# ── Claude Code session data ──────────────────────────────────────────────────
+.claude/
+
 # ── macOS / system ────────────────────────────────────────────────────────────
 .DS_Store
 .atom/
