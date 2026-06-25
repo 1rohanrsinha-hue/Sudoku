@@ -17,24 +17,40 @@ class SudokuApp extends StatelessWidget {
   }
 }
 
-class PuzzleScreen extends StatelessWidget {
+class PuzzleScreen extends StatefulWidget {
   const PuzzleScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final config = GridConfig.classic9();
-    final result = Generator().generate(config, seed: 42);
-    final puzzle = result.puzzle;
+  State<PuzzleScreen> createState() => _PuzzleScreenState();
+}
 
-    // Record which cells are givens (non-zero in the puzzle board).
-    final isGiven = List.generate(
-      config.size,
-      (r) => List.generate(
-        config.size,
-        (c) => !puzzle.isEmpty(r, c),
-      ),
+class _PuzzleScreenState extends State<PuzzleScreen> {
+  late final GridConfig _config;
+  late final Board _puzzle;
+  late final List<List<bool>> _isGiven;
+  (int, int)? _selected;
+
+  @override
+  void initState() {
+    super.initState();
+    _config = GridConfig.classic9();
+    final result = Generator().generate(_config, seed: 42);
+    _puzzle = result.puzzle;
+    _isGiven = List.generate(
+      _config.size,
+      (r) => List.generate(_config.size, (c) => !_puzzle.isEmpty(r, c)),
     );
+  }
 
+  void _onCellTap(int row, int col) {
+    setState(() {
+      // Tapping the already-selected cell deselects it.
+      _selected = (_selected == (row, col)) ? null : (row, col);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
       body: SafeArea(
@@ -44,9 +60,11 @@ class PuzzleScreen extends StatelessWidget {
             child: AspectRatio(
               aspectRatio: 1,
               child: SudokuGrid(
-                config: config,
-                puzzle: puzzle,
-                isGiven: isGiven,
+                config: _config,
+                puzzle: _puzzle,
+                isGiven: _isGiven,
+                selected: _selected,
+                onCellTap: _onCellTap,
               ),
             ),
           ),
@@ -62,16 +80,42 @@ class SudokuGrid extends StatelessWidget {
     required this.config,
     required this.puzzle,
     required this.isGiven,
+    required this.selected,
+    required this.onCellTap,
   });
 
   final GridConfig config;
   final Board puzzle;
   final List<List<bool>> isGiven;
+  final (int, int)? selected;
+  final void Function(int row, int col) onCellTap;
 
   @override
   Widget build(BuildContext context) {
-    return CustomPaint(
-      painter: _GridPainter(config: config, puzzle: puzzle, isGiven: isGiven),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final cellSize = constraints.maxWidth / config.size;
+        return GestureDetector(
+          onTapDown: (details) {
+            final col = (details.localPosition.dx / cellSize)
+                .floor()
+                .clamp(0, config.size - 1);
+            final row = (details.localPosition.dy / cellSize)
+                .floor()
+                .clamp(0, config.size - 1);
+            onCellTap(row, col);
+          },
+          child: CustomPaint(
+            size: Size(constraints.maxWidth, constraints.maxHeight),
+            painter: _GridPainter(
+              config: config,
+              puzzle: puzzle,
+              isGiven: isGiven,
+              selected: selected,
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -81,21 +125,51 @@ class _GridPainter extends CustomPainter {
     required this.config,
     required this.puzzle,
     required this.isGiven,
+    required this.selected,
   });
 
   final GridConfig config;
   final Board puzzle;
   final List<List<bool>> isGiven;
+  final (int, int)? selected;
 
   static const _thin = 1.0;
   static const _thick = 3.0;
-  static const _outer = 3.0;
+
+  // Highlight colours: zone (row/col/box peers), selected cell.
+  static const _zoneColor = Color(0xFFD4E4FF);
+  static const _selectedColor = Color(0xFF9BBFFF);
 
   @override
   void paint(Canvas canvas, Size size) {
     final n = config.size;
     final cellSize = size.width / n;
 
+    // 1. Cell backgrounds — draw before lines so borders sit on top.
+    if (selected != null) {
+      final (selRow, selCol) = selected!;
+      final selBox = config.boxIndex(selRow, selCol);
+
+      final zonePaint = Paint()..color = _zoneColor;
+      final selPaint = Paint()..color = _selectedColor;
+
+      for (var r = 0; r < n; r++) {
+        for (var c = 0; c < n; c++) {
+          final isSelected = r == selRow && c == selCol;
+          final inZone = r == selRow ||
+              c == selCol ||
+              config.boxIndex(r, c) == selBox;
+
+          if (isSelected) {
+            canvas.drawRect(_cellRect(r, c, cellSize), selPaint);
+          } else if (inZone) {
+            canvas.drawRect(_cellRect(r, c, cellSize), zonePaint);
+          }
+        }
+      }
+    }
+
+    // 2. Grid lines.
     final thinPaint = Paint()
       ..color = Colors.grey.shade400
       ..strokeWidth = _thin
@@ -106,32 +180,25 @@ class _GridPainter extends CustomPainter {
       ..strokeWidth = _thick
       ..style = PaintingStyle.stroke;
 
-    final outerPaint = Paint()
-      ..color = Colors.black
-      ..strokeWidth = _outer
-      ..style = PaintingStyle.stroke;
-
-    // Draw vertical lines.
     for (var col = 0; col <= n; col++) {
       final x = col * cellSize;
-      final paint = _lineWeight(col, n, config.boxCols, thinPaint, thickPaint);
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
+      canvas.drawLine(
+          Offset(x, 0), Offset(x, size.height), _lineWeight(col, n, config.boxCols, thinPaint, thickPaint));
     }
 
-    // Draw horizontal lines.
     for (var row = 0; row <= n; row++) {
       final y = row * cellSize;
-      final paint = _lineWeight(row, n, config.boxRows, thinPaint, thickPaint);
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
+      canvas.drawLine(
+          Offset(0, y), Offset(size.width, y), _lineWeight(row, n, config.boxRows, thinPaint, thickPaint));
     }
 
-    // Draw outer border on top to keep it crisp.
+    // Outer border drawn last so it's always crisp over any background.
     canvas.drawRect(
       Rect.fromLTWH(0, 0, size.width, size.height),
-      outerPaint,
+      thickPaint,
     );
 
-    // Draw digits.
+    // 3. Digits.
     for (var r = 0; r < n; r++) {
       for (var c = 0; c < n; c++) {
         final v = puzzle.valueAt(r, c);
@@ -149,23 +216,25 @@ class _GridPainter extends CustomPainter {
           textDirection: TextDirection.ltr,
         )..layout();
 
-        final offset = Offset(
-          c * cellSize + (cellSize - tp.width) / 2,
-          r * cellSize + (cellSize - tp.height) / 2,
+        tp.paint(
+          canvas,
+          Offset(
+            c * cellSize + (cellSize - tp.width) / 2,
+            r * cellSize + (cellSize - tp.height) / 2,
+          ),
         );
-        tp.paint(canvas, offset);
       }
     }
   }
 
-  // Returns the heavy paint on box boundaries, thin otherwise.
-  // idx == 0 or idx == n → outer border handled separately.
+  Rect _cellRect(int row, int col, double cellSize) =>
+      Rect.fromLTWH(col * cellSize, row * cellSize, cellSize, cellSize);
+
   Paint _lineWeight(int idx, int n, int boxDim, Paint thin, Paint thick) {
-    if (idx == 0 || idx == n) return thick;
-    if (idx % boxDim == 0) return thick;
+    if (idx == 0 || idx == n || idx % boxDim == 0) return thick;
     return thin;
   }
 
   @override
-  bool shouldRepaint(_GridPainter old) => false;
+  bool shouldRepaint(_GridPainter old) => old.selected != selected;
 }
