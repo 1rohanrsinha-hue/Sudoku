@@ -44,12 +44,12 @@ simulator (iPhone 17 Pro Max, UDID `6403EB91-6440-4796-B2BD-025D0DAF5186`).
 history folded in). 6 commits total, latest: `78883d1 Phase B step 4: notes /
 pencil-mark mode`.
 
-### Phase B progress (interactive gameplay)
+### Phase B progress (interactive gameplay) — COMPLETE
 - ✅ **Step 1** — Cell selection + row/column/box zone highlighting
 - ✅ **Step 2** — Number input (on-screen pad, digit entry, erase)
 - ✅ **Step 3** — Conflict detection: red digits + shake animation on bad entry
 - ✅ **Step 4** — Notes / pencil-marks mode with toggle
-- ⬜ **Step 5** — Undo / redo ← **next task**
+- ✅ **Step 5** — Unlimited undo / redo
 
 ### Architecture decisions (`app/lib/main.dart`)
 - **Board rendering:** `CustomPaint` + `_GridPainter` (single canvas pass), not
