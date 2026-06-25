@@ -29,10 +29,11 @@ class _PuzzleScreenState extends State<PuzzleScreen>
   late final GridConfig _config;
   late final Board _puzzle;
   late final List<List<bool>> _isGiven;
+  late final List<List<Set<int>>> _notes;
   (int, int)? _selected;
+  bool _notesMode = false;
   int _boardVersion = 0;
 
-  // Shake animation — only the most-recently-conflicted cell gets an offset.
   late final AnimationController _shakeController;
   late final Animation<double> _shakeAnimation;
   (int, int)? _shakingCell;
@@ -47,12 +48,15 @@ class _PuzzleScreenState extends State<PuzzleScreen>
       _config.size,
       (r) => List.generate(_config.size, (c) => !_puzzle.isEmpty(r, c)),
     );
+    _notes = List.generate(
+      _config.size,
+      (_) => List.generate(_config.size, (_) => <int>{}),
+    );
 
     _shakeController = AnimationController(
       duration: const Duration(milliseconds: 300),
       vsync: this,
     );
-    // right → left → smaller right → settle: a damped single bounce.
     _shakeAnimation = TweenSequence<double>([
       TweenSequenceItem(tween: Tween(begin: 0.0, end: 6.0), weight: 1),
       TweenSequenceItem(tween: Tween(begin: 6.0, end: -6.0), weight: 2),
@@ -78,11 +82,23 @@ class _PuzzleScreenState extends State<PuzzleScreen>
     if (_selected == null) return;
     final (r, c) = _selected!;
     if (_isGiven[r][c]) return;
+
+    if (_notesMode) {
+      // Notes only allowed in empty cells.
+      if (!_puzzle.isEmpty(r, c)) return;
+      setState(() {
+        if (!_notes[r][c].add(digit)) _notes[r][c].remove(digit);
+        _boardVersion++;
+      });
+      return;
+    }
+
+    // Normal mode: place value, clear notes, conflict-check.
     setState(() {
       _puzzle.setValue(r, c, digit);
+      _notes[r][c].clear();
       _boardVersion++;
     });
-    // Conflict check after placement: isValidPlacement checks peers, not self.
     if (!_puzzle.isValidPlacement(r, c, digit)) {
       _shakingCell = (r, c);
       _shakeController.forward(from: 0.0);
@@ -94,7 +110,11 @@ class _PuzzleScreenState extends State<PuzzleScreen>
     final (r, c) = _selected!;
     if (_isGiven[r][c]) return;
     setState(() {
-      _puzzle.setValue(r, c, 0);
+      if (_notesMode) {
+        _notes[r][c].clear();
+      } else {
+        _puzzle.setValue(r, c, 0);
+      }
       _boardVersion++;
     });
   }
@@ -116,6 +136,7 @@ class _PuzzleScreenState extends State<PuzzleScreen>
                       config: _config,
                       puzzle: _puzzle,
                       isGiven: _isGiven,
+                      notes: _notes,
                       selected: _selected,
                       boardVersion: _boardVersion,
                       shakeAnimation: _shakeAnimation,
@@ -126,8 +147,22 @@ class _PuzzleScreenState extends State<PuzzleScreen>
                 ),
               ),
             ),
+            // Notes toggle sits right-aligned between board and numpad.
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  _NotesToggle(
+                    active: _notesMode,
+                    onToggle: () =>
+                        setState(() => _notesMode = !_notesMode),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
               child: NumberPad(
                 config: _config,
                 onDigit: _onDigit,
@@ -149,6 +184,7 @@ class SudokuGrid extends StatelessWidget {
     required this.config,
     required this.puzzle,
     required this.isGiven,
+    required this.notes,
     required this.selected,
     required this.boardVersion,
     required this.shakeAnimation,
@@ -159,6 +195,7 @@ class SudokuGrid extends StatelessWidget {
   final GridConfig config;
   final Board puzzle;
   final List<List<bool>> isGiven;
+  final List<List<Set<int>>> notes;
   final (int, int)? selected;
   final int boardVersion;
   final Animation<double> shakeAnimation;
@@ -186,6 +223,7 @@ class SudokuGrid extends StatelessWidget {
               config: config,
               puzzle: puzzle,
               isGiven: isGiven,
+              notes: notes,
               selected: selected,
               boardVersion: boardVersion,
               shakeAnimation: shakeAnimation,
@@ -203,15 +241,17 @@ class _GridPainter extends CustomPainter {
     required this.config,
     required this.puzzle,
     required this.isGiven,
+    required this.notes,
     required this.selected,
     required this.boardVersion,
     required this.shakeAnimation,
     required this.shakingCell,
-  }) : super(repaint: shakeAnimation); // animation frames drive repaints directly
+  }) : super(repaint: shakeAnimation);
 
   final GridConfig config;
   final Board puzzle;
   final List<List<bool>> isGiven;
+  final List<List<Set<int>>> notes;
   final (int, int)? selected;
   final int boardVersion;
   final Animation<double> shakeAnimation;
@@ -221,6 +261,7 @@ class _GridPainter extends CustomPainter {
   static const _thick = 3.0;
   static const _zoneColor = Color(0xFFD4E4FF);
   static const _selectedColor = Color(0xFF9BBFFF);
+  static const _noteColor = Color(0xFF7A90B0);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -238,7 +279,9 @@ class _GridPainter extends CustomPainter {
         for (var c = 0; c < n; c++) {
           if (r == selRow && c == selCol) {
             canvas.drawRect(_cellRect(r, c, cellSize), selPaint);
-          } else if (r == selRow || c == selCol || config.boxIndex(r, c) == selBox) {
+          } else if (r == selRow ||
+              c == selCol ||
+              config.boxIndex(r, c) == selBox) {
             canvas.drawRect(_cellRect(r, c, cellSize), zonePaint);
           }
         }
@@ -267,44 +310,82 @@ class _GridPainter extends CustomPainter {
     }
     canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), thickPaint);
 
-    // 3. Digits.
+    // 3. Cell content — value or notes.
     for (var r = 0; r < n; r++) {
       for (var c = 0; c < n; c++) {
         final v = puzzle.valueAt(r, c);
-        if (v == 0) continue;
-
-        final given = isGiven[r][c];
-        final conflict = !given && !puzzle.isValidPlacement(r, c, v);
-
-        // Horizontal shake offset applies only to the most-recently-shaken cell.
-        final isShaking =
-            shakingCell != null && r == shakingCell!.$1 && c == shakingCell!.$2;
-        final xShake = isShaking ? shakeAnimation.value : 0.0;
-
-        final tp = TextPainter(
-          text: TextSpan(
-            text: '$v',
-            style: TextStyle(
-              fontSize: cellSize * 0.55,
-              fontWeight: given ? FontWeight.w700 : FontWeight.w500,
-              color: given
-                  ? Colors.black
-                  : conflict
-                      ? const Color(0xFFD32F2F)
-                      : const Color(0xFF1A6FC4),
-            ),
-          ),
-          textDirection: TextDirection.ltr,
-        )..layout();
-
-        tp.paint(
-          canvas,
-          Offset(
-            c * cellSize + (cellSize - tp.width) / 2 + xShake,
-            r * cellSize + (cellSize - tp.height) / 2,
-          ),
-        );
+        if (v != 0) {
+          _drawValue(canvas, r, c, v, cellSize);
+        } else if (notes[r][c].isNotEmpty) {
+          _drawNotes(canvas, r, c, notes[r][c], cellSize);
+        }
       }
+    }
+  }
+
+  void _drawValue(Canvas canvas, int r, int c, int v, double cellSize) {
+    final given = isGiven[r][c];
+    final conflict = !given && !puzzle.isValidPlacement(r, c, v);
+    final isShaking =
+        shakingCell != null && r == shakingCell!.$1 && c == shakingCell!.$2;
+    final xShake = isShaking ? shakeAnimation.value : 0.0;
+
+    final tp = TextPainter(
+      text: TextSpan(
+        text: '$v',
+        style: TextStyle(
+          fontSize: cellSize * 0.55,
+          fontWeight: given ? FontWeight.w700 : FontWeight.w500,
+          color: given
+              ? Colors.black
+              : conflict
+                  ? const Color(0xFFD32F2F)
+                  : const Color(0xFF1A6FC4),
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+
+    tp.paint(
+      canvas,
+      Offset(
+        c * cellSize + (cellSize - tp.width) / 2 + xShake,
+        r * cellSize + (cellSize - tp.height) / 2,
+      ),
+    );
+  }
+
+  void _drawNotes(
+      Canvas canvas, int r, int c, Set<int> cellNotes, double cellSize) {
+    // Mini-grid: digit d occupies position (row, col) derived from GridConfig
+    // box geometry so the layout adapts to both 6×6 and 9×9.
+    final noteW = cellSize / config.boxCols;
+    final noteH = cellSize / config.boxRows;
+    final noteFontSize = cellSize * 0.22;
+
+    for (final d in cellNotes) {
+      final noteRow = (d - 1) ~/ config.boxCols;
+      final noteCol = (d - 1) % config.boxCols;
+
+      final tp = TextPainter(
+        text: TextSpan(
+          text: '$d',
+          style: TextStyle(
+            fontSize: noteFontSize,
+            fontWeight: FontWeight.w500,
+            color: _noteColor,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+
+      tp.paint(
+        canvas,
+        Offset(
+          c * cellSize + noteCol * noteW + (noteW - tp.width) / 2,
+          r * cellSize + noteRow * noteH + (noteH - tp.height) / 2,
+        ),
+      );
     }
   }
 
@@ -321,6 +402,49 @@ class _GridPainter extends CustomPainter {
       old.selected != selected ||
       old.boardVersion != boardVersion ||
       old.shakingCell != shakingCell;
+}
+
+// ── Notes toggle ──────────────────────────────────────────────────────────────
+
+class _NotesToggle extends StatelessWidget {
+  const _NotesToggle({required this.active, required this.onToggle});
+
+  final bool active;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onToggle,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: BoxDecoration(
+          color: active ? const Color(0xFF1A6FC4) : const Color(0xFFF0F4FF),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.edit_outlined,
+              size: 15,
+              color: active ? Colors.white : const Color(0xFF555E70),
+            ),
+            const SizedBox(width: 5),
+            Text(
+              'Notes',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: active ? Colors.white : const Color(0xFF555E70),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 // ── Number pad ────────────────────────────────────────────────────────────────
