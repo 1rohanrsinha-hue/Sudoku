@@ -1,0 +1,252 @@
+# CLAUDE.md — Sudoku App
+
+Project context for Claude Code. This file is auto-loaded each session. It defines what we are building, the scope boundary, conventions, and the path to store submission. Read it fully before scaffolding or writing code.
+
+---
+
+## What this is
+
+A cross-platform Sudoku game for **iOS and Android**, free-to-play and **ad-supported**, with an optional one-time **"Remove Ads"** in-app purchase. Built from `Developer_Specs_v1`. The deliverable is two shipped apps (App Store + Google Play).
+
+**Build stack:** Flutter (single codebase, both stores). State serializes cleanly for auto-save now and cloud sync later.
+
+**The scope of this project is Part 1 (MVP / Phase 1) only.** Everything in Part 2 is explicitly out of scope — see the bottom of this file. Do not build Part 2 features unless told to. If a request seems to pull in Part 2 work, flag it and confirm before proceeding.
+
+---
+
+## The single most important correctness rule
+
+**Every generated puzzle, in either grid size, must have exactly ONE unique solution.** Non-negotiable. The generator must verify uniqueness with a backtracking solver before serving any puzzle; reject and regenerate any puzzle that fails. This is the thing the app is judged correct or broken on — treat it as such.
+
+---
+
+## Engine build status (pure-Dart package in `engine/`)
+
+The engine is complete — a standalone pure-Dart package, fully unit-tested. All 5 components passing together via `dart run --enable-asserts`. Committed at git commit 057f83a.
+
+- **GridConfig** (`lib/src/grid_config.dart`) — DONE. Immutable geometry descriptor (boxRows × boxCols → size, digits, box index/origin math). 38 tests passing. Verified correct for both 6×6 (2×3 boxes) and 9×9 (3×3 boxes).
+- **Board** (`lib/src/board.dart`) — DONE. Mutable state (GridConfig + flat cell list), peer computation, placement validity, isComplete/isSolved, defensive copy, bounds-checked setValue. 38 tests passing.
+- **Solver** (`lib/src/solver.dart`) — DONE. `solve` (backtracking + most-constrained-cell heuristic) and `countSolutions` (uniqueness checker that short-circuits at the limit — used by the generator on every dug hole). Includes an `_isLegal` up-front guard that rejects contradictory boards immediately (without it, an illegal starting position causes a near-exhaustive hang). 17 tests passing.
+- **Generator** (`lib/src/generator.dart`) — DONE. Builds a random complete solution (seeded MRV with shuffled digits), then digs holes in random order, keeping each removal only when `countSolutions(limit: 2) == 1`. Returns `GeneratedPuzzle(puzzle, solution)`. Supports optional `targetClues` and `seed`. 11 tests passing.
+- **Difficulty grading** (`lib/src/difficulty.dart`) — DONE. Technique-based grader: naked single, hidden single, naked pair, hidden pair, pointing pair/box-line reduction; grades by hardest technique required; stalled puzzles split by clue-count proxy (see Known deviations below). Tier mapping: 9×9 = all five tiers; 6×6 = Beginner→Hard only (never Expert). 27 tests passing.
+
+**Next: Phase A — Flutter app scaffold + board rendering.**
+
+---
+
+## Testing rule (IMPORTANT — read before running any test)
+
+- Run tests with **`dart run --enable-asserts test/<file>.dart`** in the **FOREGROUND only**. The `--enable-asserts` flag is required — plain `dart run` strips assert statements, causing assert-based tests (e.g. Board.setValue bounds checks) to silently pass when they should fire.
+- **NEVER use `dart test`** — its harness stalls between tests on this machine (stalls are not code bugs; they're the harness). `dart run` on the test file executes the suite directly and works reliably.
+- **Never background test processes and never poll output files in loops** — doing so spawned multiple stray dart VMs that pinned CPU and produced phantom "hangs." One blocking run at a time.
+- If a run appears to hang: it is almost always either (a) stray leftover dart processes — check `ps aux | grep -i dart | grep -v grep` and `pkill -9 dart` — or (b) a genuine bad-input edge case in one specific test (time the suspect call directly in isolation before assuming the infrastructure is at fault).
+
+---
+
+## Known deviations / post-launch
+
+- **Hard-vs-Expert proxy (9×9):** the difficulty grader splits the stalled-puzzle bracket by clue count (clues ≤ 25 → Expert; > 25 → Hard) rather than real advanced-technique detection (X-Wing, Swordfish, XY-Wing, etc.). Marked `TODO(post-launch)` in `lib/src/difficulty.dart`. To be confirmed with Amit; first post-launch enhancement candidate.
+
+---
+
+## Platform & technical baseline
+
+| Item | Requirement |
+|---|---|
+| iOS target | iOS 16+ |
+| Android target | Android 9 (API 28)+ |
+| Orientation | Portrait primary (tablet/landscape is Part 2) |
+| Offline | Core gameplay fully playable offline. Ads simply don't load offline and must NEVER block or degrade play |
+| Persistence | Local on-device storage: game state, settings, stats, Remove-Ads purchase status |
+| Screen support | Scale cleanly from iPhone SE up to large phones |
+| Ad SDK | Google AdMob (mediation is Part 2) |
+| Consent | Google UMP (GDPR) + Apple ATT prompt on iOS |
+| Analytics | Firebase Analytics + Crashlytics |
+| iOS build SDK | Must build with iOS & iPadOS 26 SDK or later (Apple enforcement since Apr 28 2026) |
+| Android target API | Confirm current required `targetSdkVersion` at build time (rises yearly; was API 35 for new apps in 2025, API 36 following) |
+
+---
+
+## Engine architecture — build grid-size aware from day one
+
+The generator, solver, conflict detection, highlighting, and unique-solution check must be **parameterized by grid geometry**, NOT hard-coded to 9×9. Box shape differs per size:
+
+- **6×6** — numbers 1–6, six **2×3 rectangular** boxes.
+- **9×9** — numbers 1–9, nine **3×3** boxes.
+
+Box geometry (rows×cols per box) is a parameter the whole engine respects. This keeps 6×6 cheap and makes future variants straightforward. Do not assume square sub-boxes anywhere.
+
+**Difficulty is governed by required solving techniques + clue count, not random clue removal alone.** "Beginner" must be genuinely gentle; "Expert" genuinely demanding.
+
+- **9×9:** five levels — Beginner, Easy, Medium, Hard, Expert.
+- **6×6:** subset — Beginner, Easy, Medium, Hard (hardest tiers add little in the smaller solution space).
+
+Puzzles must feel instant. Pre-generate/cache a small pool per size in the background if needed.
+
+---
+
+## Part 1 feature checklist (the build scope)
+
+### Grid & generation
+- Player selects **grid size (6×6 / 9×9) and difficulty** when starting a new game.
+- On-device generation for both sizes, no server call.
+- Unique-solution verification before serving (see correctness rule above).
+
+### Game board
+- Renders selected size with heavier border lines delineating boxes.
+- Scales to fill space cleanly at either size.
+- Visual distinction between given/fixed numbers (uneditable) and user-entered numbers.
+- Tap to select a cell; selected cell clearly highlighted.
+- Readable and tappable on the smallest supported screen, both sizes.
+
+### Number input
+- On-screen number pad adapts to size: 1–6 (6×6) or 1–9 (9×9), plus erase/clear.
+- **Notes / pencil-marks mode:** toggle for small candidate numbers; multiple per cell; entering a final answer clears that cell's notes.
+- Only empty (non-given) cells accept input.
+
+### Gameplay aids
+- **Mistake/error detection:** flag conflicts with row/column/box (e.g. red). Setting to turn on/off.
+- **Highlighting:** on selection, highlight row, column, box; optionally highlight same-number instances.
+- **Undo / Redo:** unlimited (or generous).
+- **Hints:** reveal correct value of a chosen/auto-selected cell. Track and optionally limit hint count per game (configurable).
+
+### Game flow & state
+- **New Game:** grid-size + difficulty selection.
+- **Auto-save & Resume:** closing mid-game restores exact board state including notes, timer, undo history.
+- **Pause/Resume:** pausing hides the board and stops the timer (anti-cheat).
+- **Timer:** elapsed time shown during play; hideable via settings.
+- **Win detection:** on correct complete fill, show completion screen (time, difficulty, congratulatory state).
+
+### Player statistics (core — a launch feature)
+Tracked and displayed **per difficulty level**, and **separately for 6×6 and 9×9**:
+- **Best (fastest) completion time** — updates only on a successful completion beating the prior record for that level+size.
+- **Success %** = (successful completions ÷ games started) × 100, per level+size.
+
+Rules to remove ambiguity:
+- A game **counts as started** once the player enters their first number (idle opens don't count).
+- A game **counts as success** when completed correctly. It counts against success % when abandoned, when a new game is started without finishing, or on a fail (if a lose condition is later added).
+- Present stats grouped by grid size (a 6×6 "Hard" best is not comparable to 9×9 "Hard").
+- **RESOLVED — hinted games:** a game completed using hints **counts as a completion** (so it contributes to success %), but is **excluded from best-time records** (a hinted game cannot set a best time). This keeps best-time records honest. Implement accordingly: track whether any hint was used in a game, and gate best-time updates on hint-free completion.
+
+Display: a Statistics screen listing each level's best time + success %, grouped by grid size. Optionally surface the relevant best time on the difficulty-selection screen as motivation.
+
+### Settings (minimum)
+- Toggle error detection.
+- Toggle timer visibility.
+- Toggle same-number highlighting.
+- Toggle sound/vibration (basic).
+- Reset/clear current game.
+- Remove Ads / Restore Purchases access point.
+
+### Non-functional
+- Launch to usable state in under ~2s on mid-range hardware.
+- No crashes or data loss on backgrounding/foregrounding mid-game.
+- All gameplay works offline.
+- Clean, uncluttered, all-ages UI.
+- Keep the core loop (select cell → enter number → feedback) extremely responsive — this is what users judge the app on.
+
+---
+
+## Advertising (core — part of launch, not an afterthought)
+
+**Guiding principle: ads generate revenue without ruining the concentration Sudoku requires.** Placement discipline protects retention, which protects long-term revenue.
+
+Formats at launch:
+- **Banner:** bottom of menu/home and results screens only. NEVER over or adjacent to the active puzzle board.
+- **Interstitial:** at natural breakpoints only (after completion/abandon, when starting a new game). NEVER mid-puzzle. Frequency cap (e.g. ≤1 per 2–3 min, not on first session/game).
+- **Rewarded (opt-in):** player chooses to watch for a benefit — extra hints, undo/continue, or a bonus puzzle. First-class part of the design.
+
+UX rules:
+- No ads during active solving.
+- No accidental-tap traps; safe spacing around all controls; never flush against number pad or board.
+- Interstitials skippable per network rules; never on app launch before any user action.
+- If an ad fails to load (offline/no fill), proceed normally with no error shown.
+
+Consent & compliance (required at launch):
+- Google UMP consent flow + iOS ATT prompt before any tracking/personalized ads.
+- Non-personalized ads as fallback when consent declined.
+- Complete Google Play Data Safety + Apple App Privacy accurately for the ad SDKs.
+
+**Remove Ads purchase:**
+- One-time IAP permanently disabling all banner + interstitial ads. Rewarded ads remain (opt-in).
+- Purchase status stored locally (cloud sync is Part 2).
+- **Restore Purchases** option required (Apple).
+- Must use Apple IAP/StoreKit and Google Play Billing — external payment links for digital goods are rejected.
+
+---
+
+## Analytics (yes, with disclosure)
+
+Firebase Analytics + Crashlytics — a single analytics + crash stack covering both, integrating cleanly alongside AdMob. **Collecting usage statistics to improve future releases is standard and permitted on both stores, provided it is disclosed and handled correctly.** Collect privacy-friendly product analytics: games started/completed per difficulty+size, completion times, hint/undo usage, daily-challenge engagement, screen/feature usage, session length/retention, crash/performance, and ad interactions (impressions, rewarded-ad completions). Track ad metrics (eCPM, fill rate, ARPDAU) here too. This directly informs difficulty tuning, ad-frequency tuning, and feature decisions.
+
+- Prefer **aggregate / pseudonymous** data. No names, contacts, precise location, or sensitive data — none of it is needed.
+- Disclose consistently across Apple Privacy Nutrition Label + privacy manifest, Google Data Safety form, and the privacy policy.
+- Honor ATT (iOS) and UMP consent before any tracking-based analytics/personalized ads; fall back to non-personalized/aggregate when declined.
+- Data minimization + a stated retention period in the privacy policy. If accounts are added later (Part 2), wire analytics identifiers so they can be deleted alongside an account-deletion request.
+
+---
+
+## ✅ Audience decision — RESOLVED: general-audience
+
+The app targets a **general audience** (not child-directed). This unlocks the **standard AdMob configuration** — normal banner, interstitial, and rewarded formats with full ad serving. Google Play Families / Apple Kids / COPPA child-directed restrictions do **not** apply. In the AdMob console, set the app's content rating and audience to general-audience and configure ad content settings accordingly. Store listings should reflect a general-audience rating. Build the normal ad path (no child-directed ad settings).
+
+---
+
+## Store submission checklist (build in from first submission, not patched later)
+
+> Verified against Apple/Google docs as of June 2026; both update periodically — re-confirm at submission time.
+
+### ⏰ Timeline risk — working assumption
+- **Google Play closed-testing rule:** the 14-day-with-12-testers closed test applies to **new personal** accounts created after Nov 13 2023. **Working assumption: the app publishes under an established (not newly created) company (Sarus) account, so this gate does NOT apply.** This is unverified — Rohan to confirm with Amit before submission that the company Play and Apple accounts are established and have published before. Low risk, but if the account turns out to be new, a 14-day delay would land in the final week. Verify early.
+- **Access/roles:** confirm whether Rohan is added to the company's Play Console and App Store Connect with a role that can complete the Data Safety form, App Privacy details, signing, and submission — or whether builds are handed to the company to submit. This affects how the compliance prerequisites below get done.
+
+### Apple App Store prerequisites
+- App Privacy details declared in App Store Connect (covering app + all third-party SDKs).
+- **Privacy Manifest (`PrivacyInfo.xcprivacy`)** required — declares tracking, data types, required-reason APIs. Every third-party SDK must ship its own manifest + signature, so use up-to-date SDK versions.
+- ATT prompt before any cross-app tracking (IDFA).
+- Public, login-free **privacy policy URL** — linked in App Store Connect and accessible in-app. Missing/gated = instant rejection.
+- HTTPS for all network calls; declare `ITSAppUsesNonExemptEncryption`.
+- Remove Ads via Apple IAP/StoreKit only.
+- Built with iOS & iPadOS 26 SDK or later.
+- Working support URL, all UI functional (no placeholder/broken buttons), demo notes if anything is gated.
+
+### Google Play prerequisites
+- **Data Safety form** — mandatory, must match the binary and the privacy policy.
+- **Privacy policy** required to complete the form.
+- HTTPS for all ad/analytics traffic (answer "encrypted in transit" = yes).
+- Target a recent Android API level (confirm current requirement at build time).
+- Account deletion path — **only if accounts exist** (Part 2). MVP has no login, so not triggered — but architect state so it can be added without rework.
+- Families policy if children are a target audience (ties to the audience decision above).
+
+---
+
+## Conventions
+
+- Architect game state to **serialize cleanly** — enables auto-save (Part 1) and cloud sync (Part 2) without rework.
+- Keep ad and IAP code isolated behind interfaces so the "Remove Ads" state and future mediation are easy to wire.
+- Engine (generation/solving/validation) is pure Dart, grid-size aware, and unit-tested independently of UI — especially the unique-solution guarantee.
+- Integrate UMP + ATT correctly from the first build; retrofitting is painful and risks rejection.
+- Instrument analytics so ad frequency can be tuned against retention rather than guessed.
+
+---
+
+## OUT OF SCOPE (Part 2 — do not build unless explicitly asked)
+
+For reference only, so these are recognized and deferred, not started:
+- **A. Engagement/Retention:** Daily Challenge, extended stats dashboard, achievements/badges, difficulty progression/unlocks.
+- **B. Personalization:** themes/dark mode, expanded sound/haptics, auto-pencil/smart notes, customizable input layout.
+- **C. Cloud:** account & cloud sync, cross-device continuity.
+- **D. Learning:** interactive tutorial, technique hints (naked single etc.), camera import/scan-and-solve.
+- **E. Competition/Social:** leaderboards, head-to-head/multiplayer, share results.
+- **F. Variety:** Killer/16×16/Diagonal/Color Sudoku, puzzle packs.
+- **G. Ad optimization:** mediation/multiple networks, A/B testing, more rewarded opportunities, ad-revenue analytics, additional purchases.
+- **H. Accessibility/Reach:** VoiceOver/TalkBack, scalable fonts, high-contrast, color-blind-safe highlighting, localization, deeper analytics.
+
+If any of these come up, confirm with Rohan before building — they are deliberately deferred to protect the MVP timeline.
+
+---
+
+## Decisions
+1. **Audience:** ✅ RESOLVED — general-audience. Standard AdMob config, no child-directed restrictions.
+2. **Hinted games in stats:** ✅ RESOLVED — count as completion (contributes to success %), excluded from best-time records.
+3. **Company store accounts:** 🟡 WORKING ASSUMPTION — publishes under an established (not newly created) company account, so the 14-day closed test does not apply. Unverified; Rohan to confirm with Amit before submission, plus confirm his access/role for compliance forms and submission.
