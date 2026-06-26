@@ -44,6 +44,7 @@ class _PuzzleScreenState extends State<PuzzleScreen>
   bool _hintUsed = false;
   bool _timerVisible = true;
   bool _completed = false;
+  bool _paused = false;
   late Difficulty _difficulty;
   int _boardVersion = 0;
 
@@ -140,7 +141,24 @@ class _PuzzleScreenState extends State<PuzzleScreen>
     });
   }
 
+  void _onPause() {
+    if (_completed) return;
+    setState(() => _paused = true);
+    _stopwatch.stop();
+    _ticker?.cancel();
+  }
+
+  void _onResume() {
+    if (_completed) return;
+    setState(() => _paused = false);
+    _stopwatch.start();
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      setState(() {});
+    });
+  }
+
   void _onDigit(int digit) {
+    if (_paused) return;
     if (_selected == null) return;
     final (r, c) = _selected!;
     if (_isGiven[r][c]) return;
@@ -327,16 +345,39 @@ class _PuzzleScreenState extends State<PuzzleScreen>
             if (_timerVisible)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                child: Center(
-                  child: Text(
-                    _elapsedDisplay,
-                    style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 2,
-                      color: Color(0xFF1A1A2E),
+                child: Row(
+                  children: [
+                    const SizedBox(width: 40),
+                    Expanded(
+                      child: Center(
+                        child: Text(
+                          _elapsedDisplay,
+                          style: const TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 2,
+                            color: Color(0xFF1A1A2E),
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
+                    SizedBox(
+                      width: 40,
+                      child: _completed
+                          ? const SizedBox.shrink()
+                          : IconButton(
+                              icon: Icon(
+                                _paused
+                                    ? Icons.play_arrow_rounded
+                                    : Icons.pause_rounded,
+                                color: const Color(0xFF555E70),
+                              ),
+                              iconSize: 24,
+                              padding: EdgeInsets.zero,
+                              onPressed: _paused ? _onResume : _onPause,
+                            ),
+                    ),
+                  ],
                 ),
               ),
             Expanded(
@@ -345,19 +386,50 @@ class _PuzzleScreenState extends State<PuzzleScreen>
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
                   child: AspectRatio(
                     aspectRatio: 1,
-                    child: SudokuGrid(
-                      config: _config,
-                      puzzle: _puzzle,
-                      isGiven: _isGiven,
-                      notes: _notes,
-                      selected: _selected,
-                      highlightedDigit: (_sameNumberHighlight && _selected != null)
-                          ? _puzzle.valueAt(_selected!.$1, _selected!.$2)
-                          : 0,
-                      boardVersion: _boardVersion,
-                      shakeAnimation: _shakeAnimation,
-                      shakingCell: _shakingCell,
-                      onCellTap: _onCellTap,
+                    child: Stack(
+                      children: [
+                        SudokuGrid(
+                          config: _config,
+                          puzzle: _puzzle,
+                          isGiven: _isGiven,
+                          notes: _notes,
+                          selected: _selected,
+                          highlightedDigit: (_sameNumberHighlight && _selected != null)
+                              ? _puzzle.valueAt(_selected!.$1, _selected!.$2)
+                              : 0,
+                          boardVersion: _boardVersion,
+                          shakeAnimation: _shakeAnimation,
+                          shakingCell: _shakingCell,
+                          onCellTap: _onCellTap,
+                        ),
+                        if (_paused)
+                          GestureDetector(
+                            onTap: _onResume,
+                            child: Container(
+                              color: Colors.white,
+                              alignment: Alignment.center,
+                              child: const Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.play_circle_outline_rounded,
+                                    size: 56,
+                                    color: Color(0xFF1A6FC4),
+                                  ),
+                                  SizedBox(height: 12),
+                                  Text(
+                                    'Tap to resume',
+                                    style: TextStyle(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w600,
+                                      color: Color(0xFF555E70),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                 ),
@@ -381,7 +453,7 @@ class _PuzzleScreenState extends State<PuzzleScreen>
                   _ControlButton(
                     icon: Icons.lightbulb_outline,
                     label: 'Hint',
-                    onTap: _hasEmptyCell ? _onHint : null,
+                    onTap: (_paused || !_hasEmptyCell) ? null : _onHint,
                   ),
                   _NotesToggle(
                     active: _notesMode,
