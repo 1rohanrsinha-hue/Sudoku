@@ -34,11 +34,13 @@ class _PuzzleScreenState extends State<PuzzleScreen>
     with SingleTickerProviderStateMixin {
   late final GridConfig _config;
   late Board _puzzle;
+  late Board _solution;
   late final List<List<bool>> _isGiven;
   late List<List<Set<int>>> _notes;
   (int, int)? _selected;
   bool _notesMode = false;
   bool _sameNumberHighlight = true;
+  bool _hintUsed = false;
   int _boardVersion = 0;
 
   final List<_GameSnapshot> _undoStack = [];
@@ -54,6 +56,7 @@ class _PuzzleScreenState extends State<PuzzleScreen>
     _config = GridConfig.classic9();
     final result = Generator().generate(_config, seed: 42);
     _puzzle = result.puzzle;
+    _solution = result.solution;
     _isGiven = List.generate(
       _config.size,
       (r) => List.generate(_config.size, (c) => !_puzzle.isEmpty(r, c)),
@@ -170,6 +173,50 @@ class _PuzzleScreenState extends State<PuzzleScreen>
     });
   }
 
+  bool get _hasEmptyCell {
+    for (var r = 0; r < _config.size; r++) {
+      for (var c = 0; c < _config.size; c++) {
+        if (!_isGiven[r][c] && _puzzle.isEmpty(r, c)) return true;
+      }
+    }
+    return false;
+  }
+
+  void _onHint() {
+    // Prefer the selected cell if it's a non-given empty cell.
+    int? tr, tc;
+    if (_selected != null) {
+      final (r, c) = _selected!;
+      if (!_isGiven[r][c] && _puzzle.isEmpty(r, c)) {
+        tr = r;
+        tc = c;
+      }
+    }
+    // Otherwise auto-pick the first empty non-given cell in row-major order.
+    if (tr == null) {
+      outer:
+      for (var r = 0; r < _config.size; r++) {
+        for (var c = 0; c < _config.size; c++) {
+          if (!_isGiven[r][c] && _puzzle.isEmpty(r, c)) {
+            tr = r;
+            tc = c;
+            break outer;
+          }
+        }
+      }
+    }
+    if (tr == null) return;
+    final r = tr, c = tc!;
+    _pushUndo();
+    setState(() {
+      _puzzle.setValue(r, c, _solution.valueAt(r, c));
+      _notes[r][c].clear();
+      _hintUsed = true;
+      _selected = (r, c);
+      _boardVersion++;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -215,6 +262,12 @@ class _PuzzleScreenState extends State<PuzzleScreen>
                     icon: Icons.redo,
                     label: 'Redo',
                     onTap: _redoStack.isEmpty ? null : _redo,
+                  ),
+                  const SizedBox(width: 8),
+                  _ControlButton(
+                    icon: Icons.lightbulb_outline,
+                    label: 'Hint',
+                    onTap: _hasEmptyCell ? _onHint : null,
                   ),
                   const Spacer(),
                   _NotesToggle(
