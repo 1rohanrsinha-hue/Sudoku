@@ -38,6 +38,7 @@ class _PuzzleScreenState extends State<PuzzleScreen>
   late List<List<Set<int>>> _notes;
   (int, int)? _selected;
   bool _notesMode = false;
+  bool _sameNumberHighlight = true;
   int _boardVersion = 0;
 
   final List<_GameSnapshot> _undoStack = [];
@@ -188,6 +189,9 @@ class _PuzzleScreenState extends State<PuzzleScreen>
                       isGiven: _isGiven,
                       notes: _notes,
                       selected: _selected,
+                      highlightedDigit: (_sameNumberHighlight && _selected != null)
+                          ? _puzzle.valueAt(_selected!.$1, _selected!.$2)
+                          : 0,
                       boardVersion: _boardVersion,
                       shakeAnimation: _shakeAnimation,
                       shakingCell: _shakingCell,
@@ -246,6 +250,7 @@ class SudokuGrid extends StatelessWidget {
     required this.isGiven,
     required this.notes,
     required this.selected,
+    required this.highlightedDigit,
     required this.boardVersion,
     required this.shakeAnimation,
     required this.shakingCell,
@@ -257,6 +262,7 @@ class SudokuGrid extends StatelessWidget {
   final List<List<bool>> isGiven;
   final List<List<Set<int>>> notes;
   final (int, int)? selected;
+  final int highlightedDigit;
   final int boardVersion;
   final Animation<double> shakeAnimation;
   final (int, int)? shakingCell;
@@ -285,6 +291,7 @@ class SudokuGrid extends StatelessWidget {
               isGiven: isGiven,
               notes: notes,
               selected: selected,
+              highlightedDigit: highlightedDigit,
               boardVersion: boardVersion,
               shakeAnimation: shakeAnimation,
               shakingCell: shakingCell,
@@ -303,6 +310,7 @@ class _GridPainter extends CustomPainter {
     required this.isGiven,
     required this.notes,
     required this.selected,
+    required this.highlightedDigit,
     required this.boardVersion,
     required this.shakeAnimation,
     required this.shakingCell,
@@ -313,6 +321,7 @@ class _GridPainter extends CustomPainter {
   final List<List<bool>> isGiven;
   final List<List<Set<int>>> notes;
   final (int, int)? selected;
+  final int highlightedDigit;
   final int boardVersion;
   final Animation<double> shakeAnimation;
   final (int, int)? shakingCell;
@@ -321,6 +330,7 @@ class _GridPainter extends CustomPainter {
   static const _thick = 3.0;
   static const _zoneColor = Color(0xFFD4E4FF);
   static const _selectedColor = Color(0xFF9BBFFF);
+  static const _sameNumberColor = Color(0xFFFFF3E0);
   static const _noteColor = Color(0xFF7A90B0);
 
   @override
@@ -334,11 +344,15 @@ class _GridPainter extends CustomPainter {
       final selBox = config.boxIndex(selRow, selCol);
       final zonePaint = Paint()..color = _zoneColor;
       final selPaint = Paint()..color = _selectedColor;
+      final sameNumPaint = Paint()..color = _sameNumberColor;
 
       for (var r = 0; r < n; r++) {
         for (var c = 0; c < n; c++) {
           if (r == selRow && c == selCol) {
             canvas.drawRect(_cellRect(r, c, cellSize), selPaint);
+          } else if (highlightedDigit != 0 &&
+              puzzle.valueAt(r, c) == highlightedDigit) {
+            canvas.drawRect(_cellRect(r, c, cellSize), sameNumPaint);
           } else if (r == selRow ||
               c == selCol ||
               config.boxIndex(r, c) == selBox) {
@@ -460,6 +474,7 @@ class _GridPainter extends CustomPainter {
   @override
   bool shouldRepaint(_GridPainter old) =>
       old.selected != selected ||
+      old.highlightedDigit != highlightedDigit ||
       old.boardVersion != boardVersion ||
       old.shakingCell != shakingCell;
 }
