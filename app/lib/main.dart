@@ -43,6 +43,8 @@ class _PuzzleScreenState extends State<PuzzleScreen>
   bool _sameNumberHighlight = true;
   bool _hintUsed = false;
   bool _timerVisible = true;
+  bool _completed = false;
+  late Difficulty _difficulty;
   int _boardVersion = 0;
 
   late final Stopwatch _stopwatch;
@@ -62,6 +64,7 @@ class _PuzzleScreenState extends State<PuzzleScreen>
     final result = Generator().generate(_config, seed: 42);
     _puzzle = result.puzzle;
     _solution = result.solution;
+    _difficulty = DifficultyGrader().grade(result.puzzle, result.solution);
     _isGiven = List.generate(
       _config.size,
       (r) => List.generate(_config.size, (c) => !_puzzle.isEmpty(r, c)),
@@ -165,6 +168,7 @@ class _PuzzleScreenState extends State<PuzzleScreen>
       _shakingCell = (r, c);
       _shakeController.forward(from: 0.0);
     }
+    _checkWin();
   }
 
   void _onErase() {
@@ -182,6 +186,83 @@ class _PuzzleScreenState extends State<PuzzleScreen>
       }
       _boardVersion++;
     });
+  }
+
+  String get _difficultyLabel {
+    final n = _difficulty.name;
+    return n[0].toUpperCase() + n.substring(1);
+  }
+
+  void _checkWin() {
+    if (_completed) return;
+    if (!_puzzle.isSolved) return;
+    _completed = true;
+    _stopwatch.stop();
+    _ticker?.cancel();
+    // Phase E stub — no persistence yet; wire elapsed/hintUsed/difficulty/gridSize in E.
+    // final elapsed = _stopwatch.elapsed;
+    // final hintUsed = _hintUsed;
+    // final difficulty = _difficulty;
+    // final gridSize = _config.size;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _showCompletionDialog();
+    });
+  }
+
+  void _showCompletionDialog() {
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text(
+          'Puzzle Solved!',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 22),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '$_difficultyLabel · ${_config.size}×${_config.size}',
+              style: const TextStyle(fontSize: 15, color: Color(0xFF555E70)),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              _elapsedDisplay,
+              style: const TextStyle(
+                fontSize: 40,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 3,
+                color: Color(0xFF1A6FC4),
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Great work!',
+              style: TextStyle(fontSize: 14, color: Color(0xFF555E70)),
+            ),
+          ],
+        ),
+        actionsAlignment: MainAxisAlignment.center,
+        actions: [
+          ElevatedButton(
+            // TODO(D-4): replace with new-game flow
+            onPressed: () => Navigator.of(context).pop(),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF1A6FC4),
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8)),
+            ),
+            child: const Text(
+              'New Game',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   String get _elapsedDisplay {
@@ -233,6 +314,7 @@ class _PuzzleScreenState extends State<PuzzleScreen>
       _selected = (r, c);
       _boardVersion++;
     });
+    _checkWin();
   }
 
   @override
