@@ -251,25 +251,23 @@ class _PuzzleScreenState extends State<PuzzleScreen>
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
               child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
                   _ControlButton(
                     icon: Icons.undo,
                     label: 'Undo',
                     onTap: _undoStack.isEmpty ? null : _undo,
                   ),
-                  const SizedBox(width: 8),
                   _ControlButton(
                     icon: Icons.redo,
                     label: 'Redo',
                     onTap: _redoStack.isEmpty ? null : _redo,
                   ),
-                  const SizedBox(width: 8),
                   _ControlButton(
                     icon: Icons.lightbulb_outline,
                     label: 'Hint',
                     onTap: _hasEmptyCell ? _onHint : null,
                   ),
-                  const Spacer(),
                   _NotesToggle(
                     active: _notesMode,
                     onToggle: () =>
