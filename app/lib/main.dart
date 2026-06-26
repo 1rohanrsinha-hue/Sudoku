@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:engine/engine.dart';
 
@@ -19,19 +20,22 @@ class SudokuApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return const MaterialApp(
       debugShowCheckedModeBanner: false,
-      home: PuzzleScreen(),
+      home: SelectionScreen(),
     );
   }
 }
 
-class PuzzleScreen extends StatefulWidget {
-  const PuzzleScreen({super.key});
+class GameScreen extends StatefulWidget {
+  const GameScreen({super.key, required this.config, required this.targetDifficulty});
+
+  final GridConfig config;
+  final Difficulty targetDifficulty;
 
   @override
-  State<PuzzleScreen> createState() => _PuzzleScreenState();
+  State<GameScreen> createState() => _GameScreenState();
 }
 
-class _PuzzleScreenState extends State<PuzzleScreen>
+class _GameScreenState extends State<GameScreen>
     with SingleTickerProviderStateMixin {
   late final GridConfig _config;
   late Board _puzzle;
@@ -61,8 +65,8 @@ class _PuzzleScreenState extends State<PuzzleScreen>
   @override
   void initState() {
     super.initState();
-    _config = GridConfig.classic9();
-    final result = Generator().generate(_config, seed: 42);
+    _config = widget.config;
+    final result = _generateForDifficulty(widget.config, widget.targetDifficulty);
     _puzzle = result.puzzle;
     _solution = result.solution;
     _difficulty = DifficultyGrader().grade(result.puzzle, result.solution);
@@ -206,6 +210,41 @@ class _PuzzleScreenState extends State<PuzzleScreen>
     });
   }
 
+  static const _maxAttempts = 50;
+
+  int? _targetCluesFor(GridConfig config, Difficulty d) {
+    if (config.size == 9) {
+      return switch (d) {
+        Difficulty.beginner => 50,
+        Difficulty.easy     => 43,
+        Difficulty.medium   => 36,
+        Difficulty.hard     => null,
+        Difficulty.expert   => null,
+      };
+    } else {
+      return switch (d) {
+        Difficulty.beginner => 28,
+        Difficulty.easy     => 24,
+        _                   => null,
+      };
+    }
+  }
+
+  GeneratedPuzzle _generateForDifficulty(GridConfig config, Difficulty target) {
+    final rng = Random();
+    final clueHint = _targetCluesFor(config, target);
+    GeneratedPuzzle? last;
+    for (var i = 0; i < _maxAttempts; i++) {
+      final result = Generator().generate(config,
+          targetClues: clueHint, seed: rng.nextInt(0xFFFFFF));
+      last = result;
+      if (DifficultyGrader().grade(result.puzzle, result.solution) == target) {
+        return result;
+      }
+    }
+    return last!; // fallback: closest attempt; _difficulty will show actual grade
+  }
+
   String get _difficultyLabel {
     final n = _difficulty.name;
     return n[0].toUpperCase() + n.substring(1);
@@ -265,8 +304,8 @@ class _PuzzleScreenState extends State<PuzzleScreen>
         actionsAlignment: MainAxisAlignment.center,
         actions: [
           ElevatedButton(
-            // TODO(D-4): replace with new-game flow
-            onPressed: () => Navigator.of(context).pop(),
+            onPressed: () =>
+                Navigator.of(context).popUntil((route) => route.isFirst),
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFF1A6FC4),
               foregroundColor: Colors.white,
@@ -874,6 +913,240 @@ class _PadButton extends StatelessWidget {
                 ),
               )
             : Icon(icon, size: 22, color: const Color(0xFF1A1A2E)),
+      ),
+    );
+  }
+}
+
+// ── Selection screen ───────────────────────────────────────────────────────────
+
+class SelectionScreen extends StatefulWidget {
+  const SelectionScreen({super.key});
+
+  @override
+  State<SelectionScreen> createState() => _SelectionScreenState();
+}
+
+class _SelectionScreenState extends State<SelectionScreen> {
+  int _gridSize = 9;
+  Difficulty _difficulty = Difficulty.medium;
+
+  static const _difficulties9x9 = [
+    Difficulty.beginner,
+    Difficulty.easy,
+    Difficulty.medium,
+    Difficulty.hard,
+    Difficulty.expert,
+  ];
+  static const _difficulties6x6 = [
+    Difficulty.beginner,
+    Difficulty.easy,
+    Difficulty.medium,
+    Difficulty.hard,
+  ];
+
+  List<Difficulty> get _availableDifficulties =>
+      _gridSize == 9 ? _difficulties9x9 : _difficulties6x6;
+
+  void _onGridSizeChanged(int size) {
+    setState(() {
+      _gridSize = size;
+      if (size == 6 && _difficulty == Difficulty.expert) {
+        _difficulty = Difficulty.hard;
+      }
+    });
+  }
+
+  void _onPlay() {
+    final config = _gridSize == 9 ? GridConfig.classic9() : GridConfig.six();
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => GameScreen(
+          config: config,
+          targetDifficulty: _difficulty,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.white,
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: 16),
+              const Text(
+                'Sudoku',
+                style: TextStyle(
+                  fontSize: 32,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF1A1A2E),
+                ),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Choose your puzzle',
+                style: TextStyle(fontSize: 15, color: Color(0xFF555E70)),
+              ),
+              const SizedBox(height: 36),
+              const Text(
+                'GRID SIZE',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF555E70),
+                  letterSpacing: 1,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: _SizeOption(
+                      size: 6,
+                      selected: _gridSize == 6,
+                      onTap: () => _onGridSizeChanged(6),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _SizeOption(
+                      size: 9,
+                      selected: _gridSize == 9,
+                      onTap: () => _onGridSizeChanged(9),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 36),
+              const Text(
+                'DIFFICULTY',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF555E70),
+                  letterSpacing: 1,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final d in _availableDifficulties)
+                    _DifficultyChip(
+                      difficulty: d,
+                      selected: _difficulty == d,
+                      onTap: () => setState(() => _difficulty = d),
+                    ),
+                ],
+              ),
+              const Spacer(),
+              SizedBox(
+                width: double.infinity,
+                height: 56,
+                child: ElevatedButton(
+                  onPressed: _onPlay,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF1A6FC4),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                  ),
+                  child: const Text(
+                    'Play',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SizeOption extends StatelessWidget {
+  const _SizeOption({
+    required this.size,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final int size;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        height: 64,
+        decoration: BoxDecoration(
+          color: selected ? const Color(0xFF1A6FC4) : const Color(0xFFF0F4FF),
+          borderRadius: BorderRadius.circular(12),
+          border: selected
+              ? null
+              : Border.all(color: const Color(0xFFBBC4D4), width: 1.5),
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          '$size×$size',
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            color: selected ? Colors.white : const Color(0xFF555E70),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DifficultyChip extends StatelessWidget {
+  const _DifficultyChip({
+    required this.difficulty,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final Difficulty difficulty;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final label =
+        difficulty.name[0].toUpperCase() + difficulty.name.substring(1);
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        decoration: BoxDecoration(
+          color: selected ? const Color(0xFF1A6FC4) : const Color(0xFFF0F4FF),
+          borderRadius: BorderRadius.circular(20),
+          border: selected
+              ? null
+              : Border.all(color: const Color(0xFFBBC4D4), width: 1.5),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+            color: selected ? Colors.white : const Color(0xFF555E70),
+          ),
+        ),
       ),
     );
   }
