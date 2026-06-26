@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:engine/engine.dart';
 
@@ -41,7 +42,11 @@ class _PuzzleScreenState extends State<PuzzleScreen>
   bool _notesMode = false;
   bool _sameNumberHighlight = true;
   bool _hintUsed = false;
+  bool _timerVisible = true;
   int _boardVersion = 0;
+
+  late final Stopwatch _stopwatch;
+  Timer? _ticker;
 
   final List<_GameSnapshot> _undoStack = [];
   final List<_GameSnapshot> _redoStack = [];
@@ -66,6 +71,11 @@ class _PuzzleScreenState extends State<PuzzleScreen>
       (_) => List.generate(_config.size, (_) => <int>{}),
     );
 
+    _stopwatch = Stopwatch()..start();
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      setState(() {});
+    });
+
     _shakeController = AnimationController(
       duration: const Duration(milliseconds: 300),
       vsync: this,
@@ -81,6 +91,7 @@ class _PuzzleScreenState extends State<PuzzleScreen>
 
   @override
   void dispose() {
+    _ticker?.cancel();
     _shakeController.dispose();
     super.dispose();
   }
@@ -173,6 +184,13 @@ class _PuzzleScreenState extends State<PuzzleScreen>
     });
   }
 
+  String get _elapsedDisplay {
+    final e = _stopwatch.elapsed;
+    final m = e.inMinutes;
+    final s = e.inSeconds % 60;
+    return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
+  }
+
   bool get _hasEmptyCell {
     for (var r = 0; r < _config.size; r++) {
       for (var c = 0; c < _config.size; c++) {
@@ -224,6 +242,21 @@ class _PuzzleScreenState extends State<PuzzleScreen>
       body: SafeArea(
         child: Column(
           children: [
+            if (_timerVisible)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                child: Center(
+                  child: Text(
+                    _elapsedDisplay,
+                    style: const TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 2,
+                      color: Color(0xFF1A1A2E),
+                    ),
+                  ),
+                ),
+              ),
             Expanded(
               child: Center(
                 child: Padding(
