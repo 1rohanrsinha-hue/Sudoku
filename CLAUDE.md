@@ -37,11 +37,11 @@ The engine is complete — a standalone pure-Dart package, fully unit-tested. Al
 ## Flutter app build status (`app/`)
 
 The Flutter app is scaffolded in `app/` with the engine wired as a path dependency
-(`engine: path: ../engine` in `app/pubspec.yaml`). Confirmed running on iOS 26.5
+(`engine: path: ../engine` in `app/pubspec.yaml`). Confirmed running on iOS 26.2
 simulator (iPhone 17 Pro Max, UDID `6403EB91-6440-4796-B2BD-025D0DAF5186`).
 
 **Repo:** single mono-repo at `sudoku-app/` (engine's separate `.git` was removed;
-history folded in). 9 commits total, latest: `05eb146 Mark Phase B complete in CLAUDE.md`.
+history folded in). 12 commits total, latest: `14849ef Phase C step 2: hints`.
 
 ### Phase B progress (interactive gameplay) — COMPLETE
 - ✅ **Step 1** — Cell selection + row/column/box zone highlighting
@@ -50,7 +50,12 @@ history folded in). 9 commits total, latest: `05eb146 Mark Phase B complete in C
 - ✅ **Step 4** — Notes / pencil-marks mode with toggle
 - ✅ **Step 5** — Unlimited undo / redo
 
-**Next task: Phase C — gameplay aids:** same-number highlighting, hints (reveal correct cell value), hint-tracking so hinted games are excluded from best-time records per the stats spec.
+### Phase C progress (gameplay aids) — COMPLETE
+- ✅ **Step 1** — Same-number highlighting: selecting a filled cell tints all other cells with that digit in amber (`0xFFFFF3E0`), layered above zone highlight. Gated behind `_sameNumberHighlight` bool (always-on; settings toggle deferred to Phase F).
+- ✅ **Step 2** — Hints: Hint button in control row reveals the correct value for the selected empty non-given cell, or auto-picks the first empty non-given cell in row-major order. Reads from `_solution` — no re-solve. Pushes undo before mutating so hints are fully reversible. Button disabled when no empty cells remain.
+- ✅ **Step 3** — Hint tracking: `_hintUsed` bool set on any hint use; will gate best-time exclusion in Phase E stats. No stats-consumption logic yet.
+
+**Next task: Phase D — game flow & state:** win detection (completion screen showing elapsed time + difficulty), timer (elapsed time display, hideable via settings), pause/resume (board hidden + timer stopped while paused), new-game flow (grid-size + difficulty selection screen).
 
 ### Architecture decisions (`app/lib/main.dart`)
 - **Board rendering:** `CustomPaint` + `_GridPainter` (single canvas pass), not
@@ -66,6 +71,11 @@ history folded in). 9 commits total, latest: `05eb146 Mark Phase B complete in C
 - **Notes:** `List<List<Set<int>>> _notes` parallel to the board; cleared on final
   value entry. Mini-grid positions use `config.boxRows/boxCols` so both 6×6 and 9×9
   lay out correctly without special-casing.
+- **Hints:** `_solution` is a `Board` deep-copy of the generated solution, stored in
+  `initState` alongside `_puzzle` (from `result.solution`). `_onHint` prefers the
+  selected cell if it is a non-given empty cell, otherwise auto-picks the first empty
+  non-given cell in row-major order. Calls `_pushUndo` before mutating so hints are
+  fully reversible. Sets `_hintUsed = true` for Phase E best-time gating.
 
 ---
 
