@@ -41,7 +41,7 @@ The Flutter app is scaffolded in `app/` with the engine wired as a path dependen
 simulator (iPhone 17 Pro Max, iOS 26.2).
 
 **Repo:** single mono-repo at `sudoku-app/` (engine's separate `.git` was removed;
-history folded in). 22 commits total, latest: `a9d1490 Phase F: settings screen, in-game exit affordance, and header refactor`.
+history folded in). 25 commits total, latest: `d359bc8 Fix difficulty targeting for both grid sizes`.
 
 ### Phase B progress (interactive gameplay) — COMPLETE
 - ✅ **Step 1** — Cell selection + row/column/box zone highlighting
@@ -77,11 +77,19 @@ history folded in). 22 commits total, latest: `a9d1490 Phase F: settings screen,
 - ✅ Header refactor: always-visible row; timer text conditional on `_timerVisible` (fixes latent bug where pause was also hidden); dropped fixed-width `SizedBox` wrappers in favour of natural `IconButton` sizing with `BoxConstraints(minWidth: 40, minHeight: 40)` — resolves 16px right overflow.
 - ✅ Settings gear (`Icons.settings_outlined`) added to both `SelectionScreen` and `GameScreen` headers.
 
+### Status row — COMPLETE (commit 474b139)
+- ✅ Status strip above the board shows three items in a single inline row: Difficulty label (left, no prefix), `Mistakes: N` (center, cumulative), `Hints: N` (right). `_mistakeCount` increments on any digit entry where `_solution.valueAt(r,c) != digit`; `_hintCount` increments on every `_onHint` call. Both reset in `_onResetGame`.
+- ⚠️ **Phase G serialization note:** `_mistakeCount` and `_hintCount` MUST be included in the serialized game snapshot — a resumed game must restore its tallies. Do not omit them when building Phase G.
+
+### Difficulty targeting fix — COMPLETE (commit d359bc8)
+- ✅ **9×9:** per-attempt clue sweep replaces old fixed hints. Easy sweeps 40→32, Medium 34→26 (–2 per 10 attempts). `bestSoFar` fallback on cap exhaustion: closest tier by index distance, tie-broken toward easier side. Verified: Easy 11/11, Medium 7/8.
+- ✅ **6×6:** clue-density proxy — single-pass generation to fixed band tops (Beginner=20, Easy=17, Medium=14, Hard=12); `_difficulty` assigned from `widget.targetDifficulty` directly. Verified all four tiers on device. See Known deviations for rationale.
+
 **Next task: Phase G — auto-save & resume.**
 
 **Open threads:**
 - ~~**In-game exit / new-game affordance:**~~ ✅ RESOLVED in Phase F — explicit `×` exit button with abandon confirm.
-- **Auto-save & resume (Phase G):** closing mid-game does not persist board state (grid values, notes, timer, undo history). `_GameSnapshot` and `_notes` (`Set<int>`) will need JSON serialization (Board → flat `List<int>`, `Set<int>` → `List<int>`) — flagged, not yet built.
+- **Auto-save & resume (Phase G):** closing mid-game does not persist board state (grid values, notes, timer, undo history). Serialization needed: Board → flat `List<int>`, `_notes` (`List<List<Set<int>>>`) → `List<List<List<int>>>`, `_undoStack`/`_redoStack` (`List<_GameSnapshot>`) → JSON arrays, elapsed seconds (`_stopwatch.elapsed`), `_mistakeCount`, `_hintCount`, `_hintUsed`, `_gameStarted`, `targetDifficulty` (to restore `_difficulty` on 6×6). Not yet built.
 
 ### Architecture decisions (`app/lib/main.dart`)
 - **Board rendering:** `CustomPaint` + `_GridPainter` (single canvas pass), not
@@ -102,8 +110,8 @@ history folded in). 22 commits total, latest: `a9d1490 Phase F: settings screen,
   selected cell if it is a non-given empty cell, otherwise auto-picks the first empty
   non-given cell in row-major order. Calls `_pushUndo` before mutating so hints are
   fully reversible. Sets `_hintUsed = true` for Phase E best-time gating.
-- **New-game flow (D-4):** `SelectionScreen` is the root route (`SudokuApp.home`). It pushes `GameScreen` via `Navigator.push` with `config` (`GridConfig.classic9()` or `GridConfig.six()`) and `targetDifficulty`. `_generateForDifficulty` runs a generate-and-grade retry loop (up to 50 attempts, seeded randomly) with per-tier `targetClues` hints to bias toward the requested difficulty; `_difficulty` is always set from `DifficultyGrader().grade(result.puzzle, result.solution)` on the returned puzzle (actual grade, not requested). "New Game" in the completion dialog calls `Navigator.popUntil(route.isFirst)`, returning to `SelectionScreen`; the new `GameScreen` push creates a fresh `_GameScreenState`, so all per-game fields reinitialize in `initState` with no manual reset.
-- **Stats persistence (E):** `StatsRepository` uses `shared_preferences` with stable string keys `sudoku_stats_{gridSize}_{difficulty.name}` (e.g. `sudoku_stats_9_medium`). Each value is a compact JSON blob `{"s":started,"c":completed,"b":bestTimeSecs}` — `b` omitted when null. Stats are keyed on actual graded difficulty. `_gameStarted` bool in `_GameScreenState` gates the first-digit-entry `recordGameStarted` call (fires once per game session, never reversed).
+- **New-game flow (D-4):** `SelectionScreen` is the root route (`SudokuApp.home`). It pushes `GameScreen` via `Navigator.push` with `config` (`GridConfig.classic9()` or `GridConfig.six()`) and `targetDifficulty`. `_generateForDifficulty` branches on grid size: **9×9** runs a 50-attempt grade-match loop; each attempt uses `_targetCluesFor(config, target, i)` which sweeps clue targets down per 10 attempts (Easy 40→32, Medium 34→26, –2/step); on cap exhaustion returns `bestSoFar` (closest tier by `Difficulty.index` distance, tie-broken toward the easier/lower side); `_difficulty` is set from `DifficultyGrader().grade(...)` on the returned puzzle. **6×6** takes an early-return single pass — one `Generator().generate()` call targeting the fixed band top for the requested tier; `_difficulty` is set from `widget.targetDifficulty` directly (see Known deviations). "New Game" in the completion dialog calls `Navigator.popUntil(route.isFirst)`, returning to `SelectionScreen`; the new `GameScreen` push creates a fresh `_GameScreenState`, so all per-game fields reinitialize in `initState` with no manual reset.
+- **Stats persistence (E):** `StatsRepository` uses `shared_preferences` with stable string keys `sudoku_stats_{gridSize}_{difficulty.name}` (e.g. `sudoku_stats_9_medium`). Each value is a compact JSON blob `{"s":started,"c":completed,"b":bestTimeSecs}` — `b` omitted when null. Stats are keyed on `_difficulty`: actual graded difficulty for 9×9, requested tier for 6×6 (technique grader only yields Beginner on 6×6 — see Known deviations). `_gameStarted` bool in `_GameScreenState` gates the first-digit-entry `recordGameStarted` call (fires once per game session, never reversed).
 - **Settings persistence (F):** `SettingsRepository` uses `shared_preferences` with stable keys `sudoku_setting_{name}` (e.g. `sudoku_setting_show_errors`). Four bool values, all default `true`. Loaded in `GameScreen.initState()` via `.then()`; reloaded after `await Navigator.push(settings)` on return. No auto-pause on settings open — timer runs during the brief settings visit (not cheating-relevant). `_showErrors` is rendering-only: gates the `conflict` local variable in `_GridPainter._drawValue` only.
 
 ---
