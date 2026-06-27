@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:engine/engine.dart';
+import 'stats_repository.dart';
+import 'stats_screen.dart';
 
 void main() {
   runApp(const SudokuApp());
@@ -49,6 +51,7 @@ class _GameScreenState extends State<GameScreen>
   bool _timerVisible = true;
   bool _completed = false;
   bool _paused = false;
+  bool _gameStarted = false;
   late Difficulty _difficulty;
   int _boardVersion = 0;
 
@@ -180,6 +183,10 @@ class _GameScreenState extends State<GameScreen>
     // Skip no-op so it doesn't pollute the undo stack.
     if (_puzzle.valueAt(r, c) == digit) return;
 
+    if (!_gameStarted) {
+      _gameStarted = true;
+      StatsRepository().recordGameStarted(_config.size, _difficulty);
+    }
     _pushUndo();
     setState(() {
       _puzzle.setValue(r, c, digit);
@@ -256,11 +263,11 @@ class _GameScreenState extends State<GameScreen>
     _completed = true;
     _stopwatch.stop();
     _ticker?.cancel();
-    // Phase E stub — no persistence yet; wire elapsed/hintUsed/difficulty/gridSize in E.
-    // final elapsed = _stopwatch.elapsed;
-    // final hintUsed = _hintUsed;
-    // final difficulty = _difficulty;
-    // final gridSize = _config.size;
+    final elapsed = _stopwatch.elapsed;
+    final hintUsed = _hintUsed;
+    final difficulty = _difficulty;
+    final gridSize = _config.size;
+    StatsRepository().recordGameCompleted(gridSize, difficulty, elapsed, hintUsed);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _showCompletionDialog();
     });
@@ -981,18 +988,40 @@ class _SelectionScreenState extends State<SelectionScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const SizedBox(height: 16),
-              const Text(
-                'Sudoku',
-                style: TextStyle(
-                  fontSize: 32,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF1A1A2E),
-                ),
-              ),
-              const SizedBox(height: 4),
-              const Text(
-                'Choose your puzzle',
-                style: TextStyle(fontSize: 15, color: Color(0xFF555E70)),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Sudoku',
+                          style: TextStyle(
+                            fontSize: 32,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF1A1A2E),
+                          ),
+                        ),
+                        SizedBox(height: 4),
+                        Text(
+                          'Choose your puzzle',
+                          style: TextStyle(fontSize: 15, color: Color(0xFF555E70)),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.bar_chart_rounded),
+                    color: const Color(0xFF555E70),
+                    tooltip: 'Statistics',
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                          builder: (_) => const StatisticsScreen()),
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 36),
               const Text(
