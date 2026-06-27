@@ -59,6 +59,8 @@ class _GameScreenState extends State<GameScreen>
   bool _soundEnabled = true;
   late Difficulty _difficulty;
   int _boardVersion = 0;
+  int _mistakeCount = 0;
+  int _hintCount = 0;
 
   late final Stopwatch _stopwatch;
   Timer? _ticker;
@@ -207,6 +209,7 @@ class _GameScreenState extends State<GameScreen>
     setState(() {
       _puzzle.setValue(r, c, digit);
       _notes[r][c].clear();
+      if (_solution.valueAt(r, c) != digit) _mistakeCount++;
       _boardVersion++;
     });
     if (_soundEnabled) HapticFeedback.lightImpact();
@@ -393,6 +396,7 @@ class _GameScreenState extends State<GameScreen>
       _puzzle.setValue(r, c, _solution.valueAt(r, c));
       _notes[r][c].clear();
       _hintUsed = true;
+      _hintCount++;
       _selected = (r, c);
       _boardVersion++;
     });
@@ -440,6 +444,8 @@ class _GameScreenState extends State<GameScreen>
       _undoStack.clear();
       _redoStack.clear();
       _hintUsed = false;
+      _hintCount = 0;
+      _mistakeCount = 0;
       _gameStarted = false;
       _completed = false;
       _paused = false;
@@ -490,22 +496,25 @@ class _GameScreenState extends State<GameScreen>
           children: [
             Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                child: Row(
-                  children: [
-                    if (_completed)
-                      const SizedBox.shrink()
-                    else
-                      IconButton(
-                        icon: const Icon(Icons.close_rounded),
-                        color: const Color(0xFF555E70),
-                        iconSize: 22,
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(
-                            minWidth: 40, minHeight: 40),
-                        onPressed: _onExitGame,
+                child: SizedBox(
+                  height: 40,
+                  child: Stack(
+                    children: [
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: _completed
+                            ? const SizedBox.shrink()
+                            : IconButton(
+                                icon: const Icon(Icons.close_rounded),
+                                color: const Color(0xFF555E70),
+                                iconSize: 22,
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(
+                                    minWidth: 40, minHeight: 40),
+                                onPressed: _onExitGame,
+                              ),
                       ),
-                    Expanded(
-                      child: Center(
+                      Center(
                         child: _timerVisible
                             ? Text(
                                 _elapsedDisplay,
@@ -518,44 +527,75 @@ class _GameScreenState extends State<GameScreen>
                               )
                             : const SizedBox.shrink(),
                       ),
-                    ),
-                    if (_completed)
-                      const SizedBox.shrink()
-                    else
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            icon: const Icon(Icons.settings_outlined),
-                            color: const Color(0xFF555E70),
-                            iconSize: 22,
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(
-                                minWidth: 40, minHeight: 40),
-                            onPressed: _openSettings,
-                          ),
-                          IconButton(
-                            icon: Icon(
-                              _paused
-                                  ? Icons.play_arrow_rounded
-                                  : Icons.pause_rounded,
-                              color: const Color(0xFF555E70),
-                            ),
-                            iconSize: 24,
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(
-                                minWidth: 40, minHeight: 40),
-                            onPressed: _paused ? _onResume : _onPause,
-                          ),
-                        ],
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: _completed
+                            ? const SizedBox.shrink()
+                            : Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  IconButton(
+                                    icon: const Icon(Icons.settings_outlined),
+                                    color: const Color(0xFF555E70),
+                                    iconSize: 22,
+                                    padding: EdgeInsets.zero,
+                                    constraints: const BoxConstraints(
+                                        minWidth: 40, minHeight: 40),
+                                    onPressed: _openSettings,
+                                  ),
+                                  IconButton(
+                                    icon: Icon(
+                                      _paused
+                                          ? Icons.play_arrow_rounded
+                                          : Icons.pause_rounded,
+                                      color: const Color(0xFF555E70),
+                                    ),
+                                    iconSize: 24,
+                                    padding: EdgeInsets.zero,
+                                    constraints: const BoxConstraints(
+                                        minWidth: 40, minHeight: 40),
+                                    onPressed: _paused ? _onResume : _onPause,
+                                  ),
+                                ],
+                              ),
                       ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             Expanded(
-              child: Center(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: _StatItem(
+                            value: _difficultyLabel,
+                            align: TextAlign.left,
+                          ),
+                        ),
+                        Expanded(
+                          child: _StatItem(
+                            label: 'Mistakes',
+                            value: '$_mistakeCount',
+                            align: TextAlign.center,
+                          ),
+                        ),
+                        Expanded(
+                          child: _StatItem(
+                            label: 'Hints',
+                            value: '$_hintCount',
+                            align: TextAlign.right,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                   child: AspectRatio(
                     aspectRatio: 1,
                     child: Stack(
@@ -605,7 +645,8 @@ class _GameScreenState extends State<GameScreen>
                       ],
                     ),
                   ),
-                ),
+                  ),
+                ],
               ),
             ),
             Padding(
@@ -894,6 +935,58 @@ class _GridPainter extends CustomPainter {
       old.showErrors != showErrors ||
       old.boardVersion != boardVersion ||
       old.shakingCell != shakingCell;
+}
+
+// ── Status row ────────────────────────────────────────────────────────────────
+
+class _StatItem extends StatelessWidget {
+  const _StatItem({
+    required this.value,
+    required this.align,
+    this.label,
+  });
+
+  final String? label;
+  final String value;
+  final TextAlign align;
+
+  @override
+  Widget build(BuildContext context) {
+    if (label == null) {
+      return Text(
+        value,
+        textAlign: align,
+        style: const TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: Color(0xFF1A1A2E),
+        ),
+      );
+    }
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: '$label: ',
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w400,
+              color: Color(0xFF555E70),
+            ),
+          ),
+          TextSpan(
+            text: value,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF1A1A2E),
+            ),
+          ),
+        ],
+      ),
+      textAlign: align,
+    );
+  }
 }
 
 // ── Toolbar buttons (Undo / Redo) ─────────────────────────────────────────────
