@@ -1,0 +1,53 @@
+import 'package:shared_preferences/shared_preferences.dart';
+
+class SettingsData {
+  const SettingsData({
+    this.showErrors = true,
+    this.timerVisible = true,
+    this.sameNumberHighlight = true,
+    this.soundEnabled = true,
+  });
+
+  final bool showErrors;
+  final bool timerVisible;
+  final bool sameNumberHighlight;
+  final bool soundEnabled;
+
+  SettingsData copyWith({
+    bool? showErrors,
+    bool? timerVisible,
+    bool? sameNumberHighlight,
+    bool? soundEnabled,
+  }) =>
+      SettingsData(
+        showErrors: showErrors ?? this.showErrors,
+        timerVisible: timerVisible ?? this.timerVisible,
+        sameNumberHighlight: sameNumberHighlight ?? this.sameNumberHighlight,
+        soundEnabled: soundEnabled ?? this.soundEnabled,
+      );
+}
+
+class SettingsRepository {
+  static const _keyShowErrors = 'sudoku_setting_show_errors';
+  static const _keyTimerVisible = 'sudoku_setting_timer_visible';
+  static const _keySameNumberHighlight = 'sudoku_setting_same_number_highlight';
+  static const _keySoundEnabled = 'sudoku_setting_sound_enabled';
+
+  Future<SettingsData> load() async {
+    final prefs = await SharedPreferences.getInstance();
+    return SettingsData(
+      showErrors: prefs.getBool(_keyShowErrors) ?? true,
+      timerVisible: prefs.getBool(_keyTimerVisible) ?? true,
+      sameNumberHighlight: prefs.getBool(_keySameNumberHighlight) ?? true,
+      soundEnabled: prefs.getBool(_keySoundEnabled) ?? true,
+    );
+  }
+
+  Future<void> save(SettingsData data) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_keyShowErrors, data.showErrors);
+    await prefs.setBool(_keyTimerVisible, data.timerVisible);
+    await prefs.setBool(_keySameNumberHighlight, data.sameNumberHighlight);
+    await prefs.setBool(_keySoundEnabled, data.soundEnabled);
+  }
+}

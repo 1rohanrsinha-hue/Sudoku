@@ -2,8 +2,11 @@ import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:engine/engine.dart';
+import 'package:flutter/services.dart';
 import 'stats_repository.dart';
 import 'stats_screen.dart';
+import 'settings_repository.dart';
+import 'settings_screen.dart';
 
 void main() {
   runApp(const SudokuApp());
@@ -52,6 +55,8 @@ class _GameScreenState extends State<GameScreen>
   bool _completed = false;
   bool _paused = false;
   bool _gameStarted = false;
+  bool _showErrors = true;
+  bool _soundEnabled = true;
   late Difficulty _difficulty;
   int _boardVersion = 0;
 
@@ -98,6 +103,17 @@ class _GameScreenState extends State<GameScreen>
       TweenSequenceItem(tween: Tween(begin: 3.0, end: -2.0), weight: 2),
       TweenSequenceItem(tween: Tween(begin: -2.0, end: 0.0), weight: 1),
     ]).animate(_shakeController);
+
+    SettingsRepository().load().then((s) {
+      if (mounted) {
+        setState(() {
+          _timerVisible = s.timerVisible;
+          _sameNumberHighlight = s.sameNumberHighlight;
+          _showErrors = s.showErrors;
+          _soundEnabled = s.soundEnabled;
+        });
+      }
+    });
   }
 
   @override
@@ -193,6 +209,7 @@ class _GameScreenState extends State<GameScreen>
       _notes[r][c].clear();
       _boardVersion++;
     });
+    if (_soundEnabled) HapticFeedback.lightImpact();
     if (!_puzzle.isValidPlacement(r, c, digit)) {
       _shakingCell = (r, c);
       _shakeController.forward(from: 0.0);
@@ -263,6 +280,7 @@ class _GameScreenState extends State<GameScreen>
     _completed = true;
     _stopwatch.stop();
     _ticker?.cancel();
+    if (_soundEnabled) HapticFeedback.mediumImpact();
     final elapsed = _stopwatch.elapsed;
     final hintUsed = _hintUsed;
     final difficulty = _difficulty;
@@ -381,6 +399,88 @@ class _GameScreenState extends State<GameScreen>
     _checkWin();
   }
 
+  Future<void> _openSettings() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => SettingsScreen(onResetGame: _onResetGame),
+      ),
+    );
+    if (!mounted) return;
+    final s = await SettingsRepository().load();
+    if (!mounted) return;
+    setState(() {
+      _timerVisible = s.timerVisible;
+      _sameNumberHighlight = s.sameNumberHighlight;
+      _showErrors = s.showErrors;
+      _soundEnabled = s.soundEnabled;
+    });
+  }
+
+  void _onResetGame() {
+    // Cancel any existing ticker before touching the stopwatch or creating a
+    // new one — guards against orphaned timers regardless of prior pause state.
+    _ticker?.cancel();
+    _ticker = null;
+    _stopwatch
+      ..stop()
+      ..reset()
+      ..start();
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      setState(() {});
+    });
+    setState(() {
+      for (var r = 0; r < _config.size; r++) {
+        for (var c = 0; c < _config.size; c++) {
+          if (!_isGiven[r][c]) _puzzle.setValue(r, c, 0);
+        }
+      }
+      _notes = List.generate(
+          _config.size, (_) => List.generate(_config.size, (_) => <int>{}));
+      _undoStack.clear();
+      _redoStack.clear();
+      _hintUsed = false;
+      _gameStarted = false;
+      _completed = false;
+      _paused = false;
+      _selected = null;
+      _shakingCell = null;
+      _boardVersion++;
+    });
+  }
+
+  void _onExitGame() {
+    if (!_gameStarted) {
+      Navigator.popUntil(context, (r) => r.isFirst);
+      return;
+    }
+    showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Abandon this game?',
+            style: TextStyle(fontWeight: FontWeight.w700)),
+        content: const Text('Your progress will be lost.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            style: TextButton.styleFrom(
+                foregroundColor: const Color(0xFFD32F2F)),
+            child: const Text('Abandon'),
+          ),
+        ],
+      ),
+    ).then((confirmed) {
+      if (confirmed == true && mounted) {
+        Navigator.popUntil(context, (r) => r.isFirst);
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -388,41 +488,67 @@ class _GameScreenState extends State<GameScreen>
       body: SafeArea(
         child: Column(
           children: [
-            if (_timerVisible)
-              Padding(
+            Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
                 child: Row(
                   children: [
-                    const SizedBox(width: 40),
+                    if (_completed)
+                      const SizedBox.shrink()
+                    else
+                      IconButton(
+                        icon: const Icon(Icons.close_rounded),
+                        color: const Color(0xFF555E70),
+                        iconSize: 22,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(
+                            minWidth: 40, minHeight: 40),
+                        onPressed: _onExitGame,
+                      ),
                     Expanded(
                       child: Center(
-                        child: Text(
-                          _elapsedDisplay,
-                          style: const TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: 2,
-                            color: Color(0xFF1A1A2E),
-                          ),
-                        ),
+                        child: _timerVisible
+                            ? Text(
+                                _elapsedDisplay,
+                                style: const TextStyle(
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: 2,
+                                  color: Color(0xFF1A1A2E),
+                                ),
+                              )
+                            : const SizedBox.shrink(),
                       ),
                     ),
-                    SizedBox(
-                      width: 40,
-                      child: _completed
-                          ? const SizedBox.shrink()
-                          : IconButton(
-                              icon: Icon(
-                                _paused
-                                    ? Icons.play_arrow_rounded
-                                    : Icons.pause_rounded,
-                                color: const Color(0xFF555E70),
-                              ),
-                              iconSize: 24,
-                              padding: EdgeInsets.zero,
-                              onPressed: _paused ? _onResume : _onPause,
+                    if (_completed)
+                      const SizedBox.shrink()
+                    else
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            icon: const Icon(Icons.settings_outlined),
+                            color: const Color(0xFF555E70),
+                            iconSize: 22,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(
+                                minWidth: 40, minHeight: 40),
+                            onPressed: _openSettings,
+                          ),
+                          IconButton(
+                            icon: Icon(
+                              _paused
+                                  ? Icons.play_arrow_rounded
+                                  : Icons.pause_rounded,
+                              color: const Color(0xFF555E70),
                             ),
-                    ),
+                            iconSize: 24,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(
+                                minWidth: 40, minHeight: 40),
+                            onPressed: _paused ? _onResume : _onPause,
+                          ),
+                        ],
+                      ),
                   ],
                 ),
               ),
@@ -443,6 +569,7 @@ class _GameScreenState extends State<GameScreen>
                           highlightedDigit: (_sameNumberHighlight && _selected != null)
                               ? _puzzle.valueAt(_selected!.$1, _selected!.$2)
                               : 0,
+                          showErrors: _showErrors,
                           boardVersion: _boardVersion,
                           shakeAnimation: _shakeAnimation,
                           shakingCell: _shakingCell,
@@ -535,6 +662,7 @@ class SudokuGrid extends StatelessWidget {
     required this.notes,
     required this.selected,
     required this.highlightedDigit,
+    required this.showErrors,
     required this.boardVersion,
     required this.shakeAnimation,
     required this.shakingCell,
@@ -547,6 +675,7 @@ class SudokuGrid extends StatelessWidget {
   final List<List<Set<int>>> notes;
   final (int, int)? selected;
   final int highlightedDigit;
+  final bool showErrors;
   final int boardVersion;
   final Animation<double> shakeAnimation;
   final (int, int)? shakingCell;
@@ -576,6 +705,7 @@ class SudokuGrid extends StatelessWidget {
               notes: notes,
               selected: selected,
               highlightedDigit: highlightedDigit,
+              showErrors: showErrors,
               boardVersion: boardVersion,
               shakeAnimation: shakeAnimation,
               shakingCell: shakingCell,
@@ -595,6 +725,7 @@ class _GridPainter extends CustomPainter {
     required this.notes,
     required this.selected,
     required this.highlightedDigit,
+    required this.showErrors,
     required this.boardVersion,
     required this.shakeAnimation,
     required this.shakingCell,
@@ -606,6 +737,7 @@ class _GridPainter extends CustomPainter {
   final List<List<Set<int>>> notes;
   final (int, int)? selected;
   final int highlightedDigit;
+  final bool showErrors;
   final int boardVersion;
   final Animation<double> shakeAnimation;
   final (int, int)? shakingCell;
@@ -683,7 +815,7 @@ class _GridPainter extends CustomPainter {
 
   void _drawValue(Canvas canvas, int r, int c, int v, double cellSize) {
     final given = isGiven[r][c];
-    final conflict = !given && !puzzle.isValidPlacement(r, c, v);
+    final conflict = showErrors && !given && !puzzle.isValidPlacement(r, c, v);
     final isShaking =
         shakingCell != null && r == shakingCell!.$1 && c == shakingCell!.$2;
     final xShake = isShaking ? shakeAnimation.value : 0.0;
@@ -759,6 +891,7 @@ class _GridPainter extends CustomPainter {
   bool shouldRepaint(_GridPainter old) =>
       old.selected != selected ||
       old.highlightedDigit != highlightedDigit ||
+      old.showErrors != showErrors ||
       old.boardVersion != boardVersion ||
       old.shakingCell != shakingCell;
 }
@@ -1009,6 +1142,16 @@ class _SelectionScreenState extends State<SelectionScreen> {
                           style: TextStyle(fontSize: 15, color: Color(0xFF555E70)),
                         ),
                       ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.settings_outlined),
+                    color: const Color(0xFF555E70),
+                    tooltip: 'Settings',
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                          builder: (_) => const SettingsScreen()),
                     ),
                   ),
                   IconButton(
