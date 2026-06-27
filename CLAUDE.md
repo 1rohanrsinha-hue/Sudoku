@@ -41,7 +41,7 @@ The Flutter app is scaffolded in `app/` with the engine wired as a path dependen
 simulator (iPhone 17 Pro Max, iOS 26.2).
 
 **Repo:** single mono-repo at `sudoku-app/` (engine's separate `.git` was removed;
-history folded in). 20 commits total, latest: `cdd9bdb Phase E: player statistics`.
+history folded in). 22 commits total, latest: `a9d1490 Phase F: settings screen, in-game exit affordance, and header refactor`.
 
 ### Phase B progress (interactive gameplay) — COMPLETE
 - ✅ **Step 1** — Cell selection + row/column/box zone highlighting
@@ -67,11 +67,21 @@ history folded in). 20 commits total, latest: `cdd9bdb Phase E: player statistic
 - ✅ Stats icon button (`Icons.bar_chart_rounded`) added to `SelectionScreen` header, navigates to `StatisticsScreen`.
 - ✅ `_gameStarted` bool added to `_GameScreenState`; `_checkWin` stubs wired to live stats calls.
 
-**Next task: Phase F — Settings screen.**
+### Phase F progress (settings & in-game exit) — COMPLETE
+- ✅ `SettingsData` + `SettingsRepository` (`app/lib/settings_repository.dart`): four toggles persisted via `shared_preferences` — error highlighting, timer visibility, same-number highlighting, sound & vibration (haptic). Stable keys `sudoku_setting_*`; all default `true`.
+- ✅ `SettingsScreen` (`app/lib/settings_screen.dart`): GAMEPLAY section (four Switch tiles, writes on every toggle), CURRENT GAME section (reset current game, shown only from `GameScreen` via `onResetGame` callback), ACCOUNT section (Remove Ads + Restore Purchases stub access points).
+- ✅ In-game exit button (`Icons.close_rounded`) in `GameScreen` header: no dialog if `!_gameStarted`; "Abandon this game?" confirm dialog if game started. No stats side-effects — started-but-not-completed asymmetry handles success % correctly.
+- ✅ Reset current game: cancels ticker → null-guards → resets stopwatch → starts fresh ticker → clears board/notes/stacks/flags including `_gameStarted`. Safe through both running and paused states.
+- ✅ `_showErrors` wired rendering-only: `SudokuGrid` → `_GridPainter._drawValue` (`conflict = showErrors && !given && !puzzle.isValidPlacement(...)`); `isSolved`, `isValidPlacement` for logic, and win detection untouched.
+- ✅ `_soundEnabled` wires `HapticFeedback.lightImpact()` on digit entry and `mediumImpact()` on win.
+- ✅ Header refactor: always-visible row; timer text conditional on `_timerVisible` (fixes latent bug where pause was also hidden); dropped fixed-width `SizedBox` wrappers in favour of natural `IconButton` sizing with `BoxConstraints(minWidth: 40, minHeight: 40)` — resolves 16px right overflow.
+- ✅ Settings gear (`Icons.settings_outlined`) added to both `SelectionScreen` and `GameScreen` headers.
 
-**Open threads (not yet built — note before Phase G):**
-- **Auto-save & resume (Phase G):** closing mid-game does not persist board state (grid values, notes, timer, undo history). Scheduled as Phase G. `_GameSnapshot` and `_notes` (`Set<int>`) will need JSON serialization — flagged but not built.
-- **In-game exit / new-game affordance:** the only way out of an active game is OS back-swipe or completing the puzzle. No visible button to abandon or start a new game mid-play. Needs an explicit control; pairs with the Settings "reset current game" requirement (Phase F).
+**Next task: Phase G — auto-save & resume.**
+
+**Open threads:**
+- ~~**In-game exit / new-game affordance:**~~ ✅ RESOLVED in Phase F — explicit `×` exit button with abandon confirm.
+- **Auto-save & resume (Phase G):** closing mid-game does not persist board state (grid values, notes, timer, undo history). `_GameSnapshot` and `_notes` (`Set<int>`) will need JSON serialization (Board → flat `List<int>`, `Set<int>` → `List<int>`) — flagged, not yet built.
 
 ### Architecture decisions (`app/lib/main.dart`)
 - **Board rendering:** `CustomPaint` + `_GridPainter` (single canvas pass), not
@@ -94,6 +104,7 @@ history folded in). 20 commits total, latest: `cdd9bdb Phase E: player statistic
   fully reversible. Sets `_hintUsed = true` for Phase E best-time gating.
 - **New-game flow (D-4):** `SelectionScreen` is the root route (`SudokuApp.home`). It pushes `GameScreen` via `Navigator.push` with `config` (`GridConfig.classic9()` or `GridConfig.six()`) and `targetDifficulty`. `_generateForDifficulty` runs a generate-and-grade retry loop (up to 50 attempts, seeded randomly) with per-tier `targetClues` hints to bias toward the requested difficulty; `_difficulty` is always set from `DifficultyGrader().grade(result.puzzle, result.solution)` on the returned puzzle (actual grade, not requested). "New Game" in the completion dialog calls `Navigator.popUntil(route.isFirst)`, returning to `SelectionScreen`; the new `GameScreen` push creates a fresh `_GameScreenState`, so all per-game fields reinitialize in `initState` with no manual reset.
 - **Stats persistence (E):** `StatsRepository` uses `shared_preferences` with stable string keys `sudoku_stats_{gridSize}_{difficulty.name}` (e.g. `sudoku_stats_9_medium`). Each value is a compact JSON blob `{"s":started,"c":completed,"b":bestTimeSecs}` — `b` omitted when null. Stats are keyed on actual graded difficulty. `_gameStarted` bool in `_GameScreenState` gates the first-digit-entry `recordGameStarted` call (fires once per game session, never reversed).
+- **Settings persistence (F):** `SettingsRepository` uses `shared_preferences` with stable keys `sudoku_setting_{name}` (e.g. `sudoku_setting_show_errors`). Four bool values, all default `true`. Loaded in `GameScreen.initState()` via `.then()`; reloaded after `await Navigator.push(settings)` on return. No auto-pause on settings open — timer runs during the brief settings visit (not cheating-relevant). `_showErrors` is rendering-only: gates the `conflict` local variable in `_GridPainter._drawValue` only.
 
 ---
 
