@@ -79,7 +79,9 @@ class _GameScreenState extends State<GameScreen>
     final result = _generateForDifficulty(widget.config, widget.targetDifficulty);
     _puzzle = result.puzzle;
     _solution = result.solution;
-    _difficulty = DifficultyGrader().grade(result.puzzle, result.solution);
+    _difficulty = _config.size == 9
+        ? DifficultyGrader().grade(result.puzzle, result.solution)
+        : widget.targetDifficulty;
     _isGiven = List.generate(
       _config.size,
       (r) => List.generate(_config.size, (c) => !_puzzle.isEmpty(r, c)),
@@ -239,37 +241,56 @@ class _GameScreenState extends State<GameScreen>
 
   static const _maxAttempts = 50;
 
-  int? _targetCluesFor(GridConfig config, Difficulty d) {
+  int? _targetCluesFor(GridConfig config, Difficulty d, int attempt) {
+    final step = attempt ~/ 10; // 0 for attempts 0–9, 1 for 10–19, …
     if (config.size == 9) {
       return switch (d) {
         Difficulty.beginner => 50,
-        Difficulty.easy     => 43,
-        Difficulty.medium   => 36,
+        Difficulty.easy     => 40 - step * 2, // 40→38→36→34→32
+        Difficulty.medium   => 34 - step * 2, // 34→32→30→28→26
         Difficulty.hard     => null,
         Difficulty.expert   => null,
       };
     } else {
+      // 6×6: fixed band tops — technique grader yields only Beginner on 6×6
+      // (220-puzzle probe: easy=2, medium=0); difficulty assigned from requested tier.
       return switch (d) {
-        Difficulty.beginner => 28,
-        Difficulty.easy     => 24,
-        _                   => null,
+        Difficulty.beginner => 20, // band 18–20
+        Difficulty.easy     => 17, // band 15–17
+        Difficulty.medium   => 14, // band 13–14
+        Difficulty.hard     => 12, // band 11–12
+        _                   => 12,
       };
     }
   }
 
   GeneratedPuzzle _generateForDifficulty(GridConfig config, Difficulty target) {
+    if (config.size != 9) {
+      // 6×6: single-pass, clue-count band — no grade-match loop needed.
+      return Generator().generate(config,
+          targetClues: _targetCluesFor(config, target, 0),
+          seed: Random().nextInt(0xFFFFFF));
+    }
     final rng = Random();
-    final clueHint = _targetCluesFor(config, target);
-    GeneratedPuzzle? last;
+    GeneratedPuzzle? bestSoFar;
+    Difficulty? bestGraded;
+    int bestDistance = 999;
     for (var i = 0; i < _maxAttempts; i++) {
+      final clueHint = _targetCluesFor(config, target, i);
       final result = Generator().generate(config,
           targetClues: clueHint, seed: rng.nextInt(0xFFFFFF));
-      last = result;
-      if (DifficultyGrader().grade(result.puzzle, result.solution) == target) {
-        return result;
+      final graded = DifficultyGrader().grade(result.puzzle, result.solution);
+      if (graded == target) return result;
+      final dist = (graded.index - target.index).abs();
+      if (bestSoFar == null ||
+          dist < bestDistance ||
+          (dist == bestDistance && graded.index < bestGraded!.index)) {
+        bestSoFar = result;
+        bestGraded = graded;
+        bestDistance = dist;
       }
     }
-    return last!; // fallback: closest attempt; _difficulty will show actual grade
+    return bestSoFar!; // fallback: closest grade, prefer easier; _difficulty shows actual
   }
 
   String get _difficultyLabel {

@@ -120,6 +120,7 @@ history folded in). 22 commits total, latest: `a9d1490 Phase F: settings screen,
 ## Known deviations / post-launch
 
 - **Hard-vs-Expert proxy (9×9):** the difficulty grader splits the stalled-puzzle bracket by clue count (clues ≤ 25 → Expert; > 25 → Hard) rather than real advanced-technique detection (X-Wing, Swordfish, XY-Wing, etc.). Marked `TODO(post-launch)` in `lib/src/difficulty.dart`. To be confirmed with Amit; first post-launch enhancement candidate.
+- **6×6 difficulty is a clue-density proxy:** the technique-based grader reliably yields only Beginner for 6×6 regardless of clue count (confirmed by a 220-puzzle probe: easy=2, medium=0, hard=1 out of 220). Generation targets fixed clue-count band tops and `_difficulty` is set directly from the requested tier — no grade-match loop. Bands: Beginner=20, Easy=17, Medium=14, Hard=12 (practical floor=11, 100% unique-solution rate confirmed by probe). Distinct from 9×9 where real technique grading applies. Marked `TODO(post-launch)`.
 
 ---
 
