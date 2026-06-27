@@ -38,10 +38,10 @@ The engine is complete — a standalone pure-Dart package, fully unit-tested. Al
 
 The Flutter app is scaffolded in `app/` with the engine wired as a path dependency
 (`engine: path: ../engine` in `app/pubspec.yaml`). Confirmed running on iOS 26.2
-simulator (iPhone 17 Pro Max, UDID `6403EB91-6440-4796-B2BD-025D0DAF5186`).
+simulator (iPhone 17 Pro Max, iOS 26.2).
 
 **Repo:** single mono-repo at `sudoku-app/` (engine's separate `.git` was removed;
-history folded in). 18 commits total, latest: `7a9986f Phase D step 4: new-game flow + selection screen`.
+history folded in). 20 commits total, latest: `cdd9bdb Phase E: player statistics`.
 
 ### Phase B progress (interactive gameplay) — COMPLETE
 - ✅ **Step 1** — Cell selection + row/column/box zone highlighting
@@ -53,15 +53,25 @@ history folded in). 18 commits total, latest: `7a9986f Phase D step 4: new-game 
 ### Phase C progress (gameplay aids) — COMPLETE
 - ✅ **Step 1** — Same-number highlighting: selecting a filled cell tints all other cells with that digit in amber (`0xFFFFF3E0`), layered above zone highlight. Gated behind `_sameNumberHighlight` bool (always-on; settings toggle deferred to Phase F).
 - ✅ **Step 2** — Hints: Hint button in control row reveals the correct value for the selected empty non-given cell, or auto-picks the first empty non-given cell in row-major order. Reads from `_solution` — no re-solve. Pushes undo before mutating so hints are fully reversible. Button disabled when no empty cells remain.
-- ✅ **Step 3** — Hint tracking: `_hintUsed` bool set on any hint use; will gate best-time exclusion in Phase E stats. No stats-consumption logic yet.
+- ✅ **Step 3** — Hint tracking: `_hintUsed` bool set on any hint use; gates best-time exclusion in Phase E stats.
 
 ### Phase D progress (game flow & state) — COMPLETE
 - ✅ **Step 1** — Timer: `Stopwatch` started at puzzle load, displayed as `MM:SS` above the board via a 1-second periodic `Timer`. Gated behind `_timerVisible` bool (always-on; settings toggle deferred to Phase F). Ticker cancelled in `dispose`.
-- ✅ **Step 2** — Win detection: after each digit entry and hint, checks `_puzzle.isSolved` (validating, not just complete). On solve: stops timer, sets `_completed` guard (fires once), shows non-dismissible completion dialog with actual graded difficulty, frozen elapsed time, and grid size. Stats emission stubbed for Phase E. `barrierDismissible: false`.
+- ✅ **Step 2** — Win detection: after each digit entry and hint, checks `_puzzle.isSolved` (validating, not just complete). On solve: stops timer, sets `_completed` guard (fires once), shows non-dismissible completion dialog with actual graded difficulty, frozen elapsed time, and grid size. `barrierDismissible: false`.
 - ✅ **Step 3** — Pause/resume: pause stops the stopwatch and cancels the ticker, covers the board with an opaque overlay (anti-cheat), blocks digit input. Resume calls `_stopwatch.start()` (accumulates — pause gap not counted) and recreates the ticker. Pause/play toggle in the timer header row; hidden when `_completed`.
 - ✅ **Step 4** — New-game flow: `SelectionScreen` (grid-size + difficulty pickers) is now the app entry point. `PuzzleScreen` renamed to `GameScreen`, pushed with `config` + `targetDifficulty` constructor params. Difficulty targeting via generate-and-grade retry loop (50-attempt cap, per-tier `targetClues` hints). Completion dialog shows actual graded difficulty (fallback-safe). Expert hidden for 6×6 with Expert→Hard snap. "New Game" returns to selection via `popUntil(root)`; fresh `GameScreen` instance resets all per-game state via `initState`.
 
-**Next task: Phase E — player statistics:** best-time and success-% tracking per difficulty + grid size, wiring the Phase E stubs already in `_checkWin` (`elapsed`, `hintUsed`, `difficulty`, `gridSize`), local persistence, and a Statistics screen.
+### Phase E progress (player statistics) — COMPLETE
+- ✅ `StatsRecord` + `StatsRepository` (`app/lib/stats_repository.dart`): `recordGameStarted` fires on first digit entry (value-entry path only); `recordGameCompleted` increments completions and updates best time only on hint-free wins. Keyed on actual graded difficulty, not requested tier. Persisted via `shared_preferences`.
+- ✅ `StatisticsScreen` (`app/lib/stats_screen.dart`): two sections (9×9 Beginner–Expert, 6×6 Beginner–Hard), columns Played / Success % / Best Time; rows dim when no activity; best time shown in blue.
+- ✅ Stats icon button (`Icons.bar_chart_rounded`) added to `SelectionScreen` header, navigates to `StatisticsScreen`.
+- ✅ `_gameStarted` bool added to `_GameScreenState`; `_checkWin` stubs wired to live stats calls.
+
+**Next task: Phase F — Settings screen.**
+
+**Open threads (not yet built — note before Phase G):**
+- **Auto-save & resume (Phase G):** closing mid-game does not persist board state (grid values, notes, timer, undo history). Scheduled as Phase G. `_GameSnapshot` and `_notes` (`Set<int>`) will need JSON serialization — flagged but not built.
+- **In-game exit / new-game affordance:** the only way out of an active game is OS back-swipe or completing the puzzle. No visible button to abandon or start a new game mid-play. Needs an explicit control; pairs with the Settings "reset current game" requirement (Phase F).
 
 ### Architecture decisions (`app/lib/main.dart`)
 - **Board rendering:** `CustomPaint` + `_GridPainter` (single canvas pass), not
@@ -83,6 +93,7 @@ history folded in). 18 commits total, latest: `7a9986f Phase D step 4: new-game 
   non-given cell in row-major order. Calls `_pushUndo` before mutating so hints are
   fully reversible. Sets `_hintUsed = true` for Phase E best-time gating.
 - **New-game flow (D-4):** `SelectionScreen` is the root route (`SudokuApp.home`). It pushes `GameScreen` via `Navigator.push` with `config` (`GridConfig.classic9()` or `GridConfig.six()`) and `targetDifficulty`. `_generateForDifficulty` runs a generate-and-grade retry loop (up to 50 attempts, seeded randomly) with per-tier `targetClues` hints to bias toward the requested difficulty; `_difficulty` is always set from `DifficultyGrader().grade(result.puzzle, result.solution)` on the returned puzzle (actual grade, not requested). "New Game" in the completion dialog calls `Navigator.popUntil(route.isFirst)`, returning to `SelectionScreen`; the new `GameScreen` push creates a fresh `_GameScreenState`, so all per-game fields reinitialize in `initState` with no manual reset.
+- **Stats persistence (E):** `StatsRepository` uses `shared_preferences` with stable string keys `sudoku_stats_{gridSize}_{difficulty.name}` (e.g. `sudoku_stats_9_medium`). Each value is a compact JSON blob `{"s":started,"c":completed,"b":bestTimeSecs}` — `b` omitted when null. Stats are keyed on actual graded difficulty. `_gameStarted` bool in `_GameScreenState` gates the first-digit-entry `recordGameStarted` call (fires once per game session, never reversed).
 
 ---
 
