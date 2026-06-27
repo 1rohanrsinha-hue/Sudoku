@@ -129,6 +129,7 @@ history folded in). 25 commits total, latest: `d359bc8 Fix difficulty targeting 
 
 - **Hard-vs-Expert proxy (9×9):** the difficulty grader splits the stalled-puzzle bracket by clue count (clues ≤ 25 → Expert; > 25 → Hard) rather than real advanced-technique detection (X-Wing, Swordfish, XY-Wing, etc.). Marked `TODO(post-launch)` in `lib/src/difficulty.dart`. To be confirmed with Amit; first post-launch enhancement candidate.
 - **6×6 difficulty is a clue-density proxy:** the technique-based grader reliably yields only Beginner for 6×6 regardless of clue count (confirmed by a 220-puzzle probe: easy=2, medium=0, hard=1 out of 220). Generation targets fixed clue-count band tops and `_difficulty` is set directly from the requested tier — no grade-match loop. Bands: Beginner=20, Easy=17, Medium=14, Hard=12 (practical floor=11, 100% unique-solution rate confirmed by probe). Distinct from 9×9 where real technique grading applies. Marked `TODO(post-launch)`.
+- **9×9 Medium hit-rate inconsistency (polish-only):** small-sample impression (~7/8 in one run, sometimes lower) that Medium hit-rate is less consistent than Easy. Not a correctness bug — `bestSoFar` fallback handles misses gracefully and always serves a labeled puzzle. Defer to a final polish/bug-sweep pass once the app is feature-complete. Likely fix: tune the Medium clue sweep (currently 34→26) or revisit after pre-generation is added. Do not block Phase G or later phases on this.
 
 ---
 
