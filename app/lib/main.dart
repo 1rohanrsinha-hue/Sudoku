@@ -1298,6 +1298,7 @@ class SelectionScreen extends StatefulWidget {
 class _SelectionScreenState extends State<SelectionScreen> {
   int _gridSize = 9;
   Difficulty _difficulty = Difficulty.medium;
+  PersistedGameState? _savedGame;
 
   static const _difficulties9x9 = [
     Difficulty.beginner,
@@ -1315,6 +1316,18 @@ class _SelectionScreenState extends State<SelectionScreen> {
 
   List<Difficulty> get _availableDifficulties =>
       _gridSize == 9 ? _difficulties9x9 : _difficulties6x6;
+
+  @override
+  void initState() {
+    super.initState();
+    _reloadSavedGame();
+  }
+
+  void _reloadSavedGame() {
+    GameStateRepository().load().then((s) {
+      if (mounted) setState(() => _savedGame = s);
+    });
+  }
 
   void _onGridSizeChanged(int size) {
     setState(() {
@@ -1336,11 +1349,33 @@ class _SelectionScreenState extends State<SelectionScreen> {
           targetDifficulty: _difficulty,
         ),
       ),
-    );
+    ).then((_) => _reloadSavedGame());
+  }
+
+  void _onResume() {
+    final saved = _savedGame!;
+    final config = saved.gridSize == 9 ? GridConfig.classic9() : GridConfig.six();
+    final diff = _parseDifficulty(saved.targetDifficulty);
+    if (diff == null) {
+      unawaited(GameStateRepository().clear());
+      setState(() => _savedGame = null);
+      return;
+    }
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => GameScreen(
+          config: config,
+          targetDifficulty: diff,
+          resumeFrom: saved,
+        ),
+      ),
+    ).then((_) => _reloadSavedGame());
   }
 
   @override
   Widget build(BuildContext context) {
+    final snap = _savedGame;
     return Scaffold(
       backgroundColor: Colors.white,
       body: SafeArea(
@@ -1449,6 +1484,32 @@ class _SelectionScreenState extends State<SelectionScreen> {
                 ],
               ),
               const Spacer(),
+              if (snap != null) ...[
+                SizedBox(
+                  width: double.infinity,
+                  height: 56,
+                  child: OutlinedButton(
+                    onPressed: _onResume,
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(
+                          color: Color(0xFF1A6FC4), width: 2),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12)),
+                    ),
+                    child: Text(
+                      'Resume · ${snap.gridSize}×${snap.gridSize} '
+                      '${snap.gradedDifficulty[0].toUpperCase()}'
+                      '${snap.gradedDifficulty.substring(1)}',
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF1A6FC4),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
               SizedBox(
                 width: double.infinity,
                 height: 56,
