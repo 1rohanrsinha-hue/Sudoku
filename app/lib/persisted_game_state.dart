@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'package:engine/engine.dart';
 
 // Serialized form of a single _GameSnapshot (board + notes at one undo/redo step).
@@ -33,7 +32,7 @@ class PersistedSnapshot {
   static PersistedSnapshot? fromJson(dynamic raw) {
     try {
       if (raw is! Map) return null;
-      final json = Map<String, dynamic>.from(raw as Map);
+      final json = Map<String, dynamic>.from(raw);
       final board = (json['board'] as List)
           .map((e) => (e as num).toInt())
           .toList();
