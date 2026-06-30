@@ -41,7 +41,7 @@ The Flutter app is scaffolded in `app/` with the engine wired as a path dependen
 simulator (iPhone 17 Pro Max, iOS 26.2).
 
 **Repo:** single mono-repo at `sudoku-app/` (engine's separate `.git` was removed;
-history folded in). 25 commits total, latest: `d359bc8 Fix difficulty targeting for both grid sizes`.
+history folded in). Latest: `bacac7c` (Phase G cleanup).
 
 ### Phase B progress (interactive gameplay) — COMPLETE
 - ✅ **Step 1** — Cell selection + row/column/box zone highlighting
@@ -79,17 +79,28 @@ history folded in). 25 commits total, latest: `d359bc8 Fix difficulty targeting 
 
 ### Status row — COMPLETE (commit 474b139)
 - ✅ Status strip above the board shows three items in a single inline row: Difficulty label (left, no prefix), `Mistakes: N` (center, cumulative), `Hints: N` (right). `_mistakeCount` increments on any digit entry where `_solution.valueAt(r,c) != digit`; `_hintCount` increments on every `_onHint` call. Both reset in `_onResetGame`.
-- ⚠️ **Phase G serialization note:** `_mistakeCount` and `_hintCount` MUST be included in the serialized game snapshot — a resumed game must restore its tallies. Do not omit them when building Phase G.
+- ✅ **Phase G serialization note resolved:** `_mistakeCount` and `_hintCount` are included in `PersistedGameState` and correctly restored.
 
 ### Difficulty targeting fix — COMPLETE (commit d359bc8)
 - ✅ **9×9:** per-attempt clue sweep replaces old fixed hints. Easy sweeps 40→32, Medium 34→26 (–2 per 10 attempts). `bestSoFar` fallback on cap exhaustion: closest tier by index distance, tie-broken toward easier side. Verified: Easy 11/11, Medium 7/8.
 - ✅ **6×6:** clue-density proxy — single-pass generation to fixed band tops (Beginner=20, Easy=17, Medium=14, Hard=12); `_difficulty` assigned from `widget.targetDifficulty` directly. Verified all four tiers on device. See Known deviations for rationale.
 
-**Next task: Phase G — auto-save & resume.**
+### Phase G progress (auto-save & resume) — COMPLETE
+- ✅ `PersistedGameState` + `PersistedSnapshot` (`app/lib/persisted_game_state.dart`): pure-Dart schema v2. Flat board/solution/given arrays, nested notes, undo/redo snapshot lists, `elapsedMs`, `mistakeCount`, `hintCount`, `hintUsed`, `gameStarted`, `targetDifficulty`, `gradedDifficulty`, `paused`. Schema version guard: v:1 saves discarded as stale.
+- ✅ `GameStateRepository` (`app/lib/game_state_repository.dart`): `load` / `save` / `clear` via `shared_preferences` key `sudoku_active_game`. Corrupt or version-mismatched saves cleared on load.
+- ✅ Round-trip tests (`app/test/persisted_game_state_test.dart`): 9×9 full round-trip, 6×6 `toBoard` round-trip, 8-case corrupt-input battery.
+- ✅ Save triggers (`62a0123`): `_saveGame()` after every mutation (`_onDigit`, `_onErase`, `_undo`, `_redo`, `_onHint`) and on pause/resume. Clear fires on win, abandon-confirm, reset, and `_onPlay`.
+- ✅ Backgrounding save (`b204aba`): `WidgetsBindingObserver.didChangeAppLifecycleState` fires `_saveGame()` on `paused`/`inactive` when `_gameStarted` — untouched games are never persisted.
+- ✅ Restore path (`82630c9`): `GameScreen.resumeFrom` optional param; `initState` branches to `_restoreFromSnapshot` or `_initFresh`; parse-gate-first; `_difficulty` restored from `gradedDifficulty` for both grid sizes; `_elapsedAtRestore` offset accumulates timer correctly across multiple background/restore cycles.
+- ✅ Resume affordance (`189784a`): `SelectionScreen` loads saved game on `initState` and after every pop; "Resume · N×N Difficulty" `OutlinedButton` above Play when save exists; null-guard discards corrupt saves gracefully.
+
+**Commits:** `8bf9dc4` (foundation) → `c3069b0` (schema v2) → `62a0123` (diff 1 save+clear) → `b204aba` (diff 2 observer) → `82630c9` (diff 3a restore) → `189784a` (diff 3b affordance) → `bacac7c` (cleanup)
+
+**Next task: Phase H — AdMob banner/interstitial/rewarded, Remove-Ads IAP (StoreKit + Play Billing + Restore Purchases), UMP + ATT consent, Firebase Analytics + Crashlytics.**
 
 **Open threads:**
 - ~~**In-game exit / new-game affordance:**~~ ✅ RESOLVED in Phase F — explicit `×` exit button with abandon confirm.
-- **Auto-save & resume (Phase G):** closing mid-game does not persist board state (grid values, notes, timer, undo history). Serialization needed: Board → flat `List<int>`, `_notes` (`List<List<Set<int>>>`) → `List<List<List<int>>>`, `_undoStack`/`_redoStack` (`List<_GameSnapshot>`) → JSON arrays, elapsed seconds (`_stopwatch.elapsed`), `_mistakeCount`, `_hintCount`, `_hintUsed`, `_gameStarted`, `targetDifficulty` (to restore `_difficulty` on 6×6). Not yet built.
+- ~~**Auto-save & resume (Phase G):**~~ ✅ RESOLVED — see Phase G COMPLETE above.
 
 ### Architecture decisions (`app/lib/main.dart`)
 - **Board rendering:** `CustomPaint` + `_GridPainter` (single canvas pass), not
@@ -129,7 +140,8 @@ history folded in). 25 commits total, latest: `d359bc8 Fix difficulty targeting 
 
 - **Hard-vs-Expert proxy (9×9):** the difficulty grader splits the stalled-puzzle bracket by clue count (clues ≤ 25 → Expert; > 25 → Hard) rather than real advanced-technique detection (X-Wing, Swordfish, XY-Wing, etc.). Marked `TODO(post-launch)` in `lib/src/difficulty.dart`. To be confirmed with Amit; first post-launch enhancement candidate.
 - **6×6 difficulty is a clue-density proxy:** the technique-based grader reliably yields only Beginner for 6×6 regardless of clue count (confirmed by a 220-puzzle probe: easy=2, medium=0, hard=1 out of 220). Generation targets fixed clue-count band tops and `_difficulty` is set directly from the requested tier — no grade-match loop. Bands: Beginner=20, Easy=17, Medium=14, Hard=12 (practical floor=11, 100% unique-solution rate confirmed by probe). Distinct from 9×9 where real technique grading applies. Marked `TODO(post-launch)`.
-- **9×9 Medium hit-rate inconsistency (polish-only):** small-sample impression (~7/8 in one run, sometimes lower) that Medium hit-rate is less consistent than Easy. Not a correctness bug — `bestSoFar` fallback handles misses gracefully and always serves a labeled puzzle. Defer to a final polish/bug-sweep pass once the app is feature-complete. Likely fix: tune the Medium clue sweep (currently 34→26) or revisit after pre-generation is added. Do not block Phase G or later phases on this.
+- **9×9 Medium hit-rate inconsistency (polish-only):** small-sample impression (~7/8 in one run, sometimes lower) that Medium hit-rate is less consistent than Easy. Not a correctness bug — `bestSoFar` fallback handles misses gracefully and always serves a labeled puzzle. Defer to a final polish/bug-sweep pass once the app is feature-complete. Likely fix: tune the Medium clue sweep (currently 34→26) or revisit after pre-generation is added. Do not block Phase H or later phases on this.
+- **iOS force-kill lifecycle save gap:** Swiping an app away directly from the app switcher without first backgrounding (swipe-to-home) may not fire `didChangeAppLifecycleState(paused/inactive)`, so a force-killed session can lose elapsed time accrued since the last mutation or pause. Normal backgrounding (swipe-to-home) and system-triggered suspensions are covered. Platform limitation, accepted for MVP.
 
 ---
 
