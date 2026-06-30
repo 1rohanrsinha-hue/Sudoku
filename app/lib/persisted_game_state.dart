@@ -1,0 +1,162 @@
+import 'dart:convert';
+import 'package:engine/engine.dart';
+
+// Serialized form of a single _GameSnapshot (board + notes at one undo/redo step).
+class PersistedSnapshot {
+  final List<int> board;              // flat row-major, length = size²
+  final List<List<List<int>>> notes;  // [row][col] = sorted candidate digit list
+
+  const PersistedSnapshot({required this.board, required this.notes});
+
+  // Build from the in-game types used by _GameScreenState.
+  static PersistedSnapshot fromParts(
+      Board board, List<List<Set<int>>> notes, int size) {
+    return PersistedSnapshot(
+      board: List.generate(
+          size * size, (i) => board.valueAt(i ~/ size, i % size)),
+      notes: List.generate(
+          size,
+          (r) => List.generate(
+              size, (c) => notes[r][c].toList()..sort())),
+    );
+  }
+
+  // Reconstruct a Board using the given config.
+  Board toBoard(GridConfig config) => Board.fromList(config, board);
+
+  // Reconstruct notes sets from this snapshot.
+  List<List<Set<int>>> toNotes(int size) => List.generate(
+      size, (r) => List.generate(size, (c) => Set<int>.of(notes[r][c])));
+
+  Map<String, dynamic> toJson() => {'board': board, 'notes': notes};
+
+  static PersistedSnapshot? fromJson(dynamic raw) {
+    try {
+      if (raw is! Map) return null;
+      final json = Map<String, dynamic>.from(raw as Map);
+      final board = (json['board'] as List)
+          .map((e) => (e as num).toInt())
+          .toList();
+      final notesRaw = json['notes'] as List;
+      final notes = notesRaw
+          .map((row) => (row as List)
+              .map((col) =>
+                  (col as List).map((d) => (d as num).toInt()).toList())
+              .toList())
+          .toList();
+      return PersistedSnapshot(board: board, notes: notes);
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
+class PersistedGameState {
+  static const _schemaVersion = 1;
+
+  final int gridSize;
+  final List<int> board;              // flat row-major, 0 = empty
+  final List<int> solution;           // flat row-major, complete solution
+  final List<int> given;              // flat 0/1 by row-major index
+  final List<List<List<int>>> notes;  // [row][col] = sorted digit list
+  final List<PersistedSnapshot> undo;
+  final List<PersistedSnapshot> redo;
+  final int elapsedMs;
+  final int mistakeCount;
+  final int hintCount;
+  final bool hintUsed;
+  final bool gameStarted;
+  final String targetDifficulty;      // Difficulty.name; required for 6×6 label
+  final bool paused;
+
+  const PersistedGameState({
+    required this.gridSize,
+    required this.board,
+    required this.solution,
+    required this.given,
+    required this.notes,
+    required this.undo,
+    required this.redo,
+    required this.elapsedMs,
+    required this.mistakeCount,
+    required this.hintCount,
+    required this.hintUsed,
+    required this.gameStarted,
+    required this.targetDifficulty,
+    required this.paused,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'v': _schemaVersion,
+        'gridSize': gridSize,
+        'board': board,
+        'solution': solution,
+        'given': given,
+        'notes': notes,
+        'undo': undo.map((s) => s.toJson()).toList(),
+        'redo': redo.map((s) => s.toJson()).toList(),
+        'elapsedMs': elapsedMs,
+        'mistakes': mistakeCount,
+        'hints': hintCount,
+        'hintUsed': hintUsed,
+        'gameStarted': gameStarted,
+        'targetDifficulty': targetDifficulty,
+        'paused': paused,
+      };
+
+  static PersistedGameState? fromJson(Map<String, dynamic> json) {
+    try {
+      if ((json['v'] as num?)?.toInt() != _schemaVersion) return null;
+
+      final gridSize = (json['gridSize'] as num).toInt();
+      final board = (json['board'] as List)
+          .map((e) => (e as num).toInt())
+          .toList();
+      final solution = (json['solution'] as List)
+          .map((e) => (e as num).toInt())
+          .toList();
+      final given = (json['given'] as List)
+          .map((e) => (e as num).toInt())
+          .toList();
+
+      final notesRaw = json['notes'] as List;
+      final notes = notesRaw
+          .map((row) => (row as List)
+              .map((col) =>
+                  (col as List).map((d) => (d as num).toInt()).toList())
+              .toList())
+          .toList();
+
+      final undoRaw = json['undo'] as List;
+      final undo = undoRaw
+          .map(PersistedSnapshot.fromJson)
+          .whereType<PersistedSnapshot>()
+          .toList();
+
+      final redoRaw = json['redo'] as List;
+      final redo = redoRaw
+          .map(PersistedSnapshot.fromJson)
+          .whereType<PersistedSnapshot>()
+          .toList();
+
+      return PersistedGameState(
+        gridSize: gridSize,
+        board: board,
+        solution: solution,
+        given: given,
+        notes: notes,
+        undo: undo,
+        redo: redo,
+        elapsedMs: (json['elapsedMs'] as num).toInt(),
+        mistakeCount: (json['mistakes'] as num).toInt(),
+        hintCount: (json['hints'] as num).toInt(),
+        hintUsed: json['hintUsed'] as bool,
+        gameStarted: json['gameStarted'] as bool,
+        targetDifficulty: json['targetDifficulty'] as String,
+        paused: json['paused'] as bool,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+}
