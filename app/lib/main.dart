@@ -20,6 +20,14 @@ class _GameSnapshot {
   const _GameSnapshot(this.board, this.notes);
 }
 
+Difficulty? _parseDifficulty(String name) {
+  try {
+    return Difficulty.values.firstWhere((d) => d.name == name);
+  } catch (_) {
+    return null;
+  }
+}
+
 class SudokuApp extends StatelessWidget {
   const SudokuApp({super.key});
 
@@ -33,10 +41,16 @@ class SudokuApp extends StatelessWidget {
 }
 
 class GameScreen extends StatefulWidget {
-  const GameScreen({super.key, required this.config, required this.targetDifficulty});
+  const GameScreen({
+    super.key,
+    required this.config,
+    required this.targetDifficulty,
+    this.resumeFrom,
+  });
 
   final GridConfig config;
   final Difficulty targetDifficulty;
+  final PersistedGameState? resumeFrom;
 
   @override
   State<GameScreen> createState() => _GameScreenState();
@@ -47,7 +61,7 @@ class _GameScreenState extends State<GameScreen>
   late final GridConfig _config;
   late Board _puzzle;
   late Board _solution;
-  late final List<List<bool>> _isGiven;
+  late List<List<bool>> _isGiven;
   late List<List<Set<int>>> _notes;
   (int, int)? _selected;
   bool _notesMode = false;
@@ -65,7 +79,7 @@ class _GameScreenState extends State<GameScreen>
   int _hintCount = 0;
   Duration _elapsedAtRestore = Duration.zero;
 
-  late final Stopwatch _stopwatch;
+  late Stopwatch _stopwatch;
   Timer? _ticker;
 
   final List<_GameSnapshot> _undoStack = [];
@@ -79,26 +93,14 @@ class _GameScreenState extends State<GameScreen>
   void initState() {
     super.initState();
     _config = widget.config;
-    final result = _generateForDifficulty(widget.config, widget.targetDifficulty);
-    _puzzle = result.puzzle;
-    _solution = result.solution;
-    _difficulty = _config.size == 9
-        ? DifficultyGrader().grade(result.puzzle, result.solution)
-        : widget.targetDifficulty;
-    _isGiven = List.generate(
-      _config.size,
-      (r) => List.generate(_config.size, (c) => !_puzzle.isEmpty(r, c)),
-    );
-    _notes = List.generate(
-      _config.size,
-      (_) => List.generate(_config.size, (_) => <int>{}),
-    );
-
-    _stopwatch = Stopwatch()..start();
-    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
-      setState(() {});
-    });
-
+    if (widget.resumeFrom != null) {
+      if (!_restoreFromSnapshot(widget.resumeFrom!)) {
+        unawaited(GameStateRepository().clear());
+        _initFresh();
+      }
+    } else {
+      _initFresh();
+    }
     _shakeController = AnimationController(
       duration: const Duration(milliseconds: 300),
       vsync: this,
@@ -139,6 +141,59 @@ class _GameScreenState extends State<GameScreen>
         _gameStarted) {
       _saveGame();
     }
+  }
+
+  void _initFresh() {
+    final result = _generateForDifficulty(widget.config, widget.targetDifficulty);
+    _puzzle = result.puzzle;
+    _solution = result.solution;
+    _difficulty = _config.size == 9
+        ? DifficultyGrader().grade(result.puzzle, result.solution)
+        : widget.targetDifficulty;
+    _isGiven = List.generate(
+      _config.size,
+      (r) => List.generate(_config.size, (c) => !_puzzle.isEmpty(r, c)),
+    );
+    _notes = List.generate(
+      _config.size,
+      (_) => List.generate(_config.size, (_) => <int>{}),
+    );
+    _stopwatch = Stopwatch()..start();
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      setState(() {});
+    });
+  }
+
+  bool _restoreFromSnapshot(PersistedGameState snap) {
+    final graded = _parseDifficulty(snap.gradedDifficulty);
+    if (graded == null) return false;
+
+    _difficulty       = graded;
+    final size        = _config.size;
+    _puzzle           = Board.fromList(_config, snap.board);
+    _solution         = Board.fromList(_config, snap.solution);
+    _isGiven          = List.generate(size,
+        (r) => List.generate(size, (c) => snap.given[r * size + c] == 1));
+    _notes            = List.generate(size,
+        (r) => List.generate(size, (c) => Set<int>.of(snap.notes[r][c])));
+    _undoStack.addAll(snap.undo.map(
+        (s) => _GameSnapshot(s.toBoard(_config), s.toNotes(size))));
+    _redoStack.addAll(snap.redo.map(
+        (s) => _GameSnapshot(s.toBoard(_config), s.toNotes(size))));
+    _mistakeCount     = snap.mistakeCount;
+    _hintCount        = snap.hintCount;
+    _hintUsed         = snap.hintUsed;
+    _gameStarted      = snap.gameStarted;
+    _elapsedAtRestore = Duration(milliseconds: snap.elapsedMs);
+    _boardVersion     = 1;
+    _paused           = snap.paused;
+    _stopwatch        = Stopwatch();
+    if (!snap.paused) {
+      _stopwatch.start();
+      _ticker = Timer.periodic(
+          const Duration(seconds: 1), (_) => setState(() {}));
+    }
+    return true;
   }
 
   _GameSnapshot _snapshot() => _GameSnapshot(
