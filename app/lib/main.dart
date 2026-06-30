@@ -43,7 +43,7 @@ class GameScreen extends StatefulWidget {
 }
 
 class _GameScreenState extends State<GameScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final GridConfig _config;
   late Board _puzzle;
   late Board _solution;
@@ -121,13 +121,24 @@ class _GameScreenState extends State<GameScreen>
         });
       }
     });
+    WidgetsBinding.instance.addObserver(this);
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _ticker?.cancel();
     _shakeController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if ((state == AppLifecycleState.paused ||
+            state == AppLifecycleState.inactive) &&
+        _gameStarted) {
+      _saveGame();
+    }
   }
 
   _GameSnapshot _snapshot() => _GameSnapshot(
