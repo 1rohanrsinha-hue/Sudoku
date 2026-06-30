@@ -52,7 +52,7 @@ class PersistedSnapshot {
 }
 
 class PersistedGameState {
-  static const _schemaVersion = 1;
+  static const _schemaVersion = 2;
 
   final int gridSize;
   final List<int> board;              // flat row-major, 0 = empty
@@ -67,6 +67,7 @@ class PersistedGameState {
   final bool hintUsed;
   final bool gameStarted;
   final String targetDifficulty;      // Difficulty.name; required for 6×6 label
+  final String gradedDifficulty;      // _difficulty.name at save time; drives label + stats key on restore
   final bool paused;
 
   const PersistedGameState({
@@ -83,6 +84,7 @@ class PersistedGameState {
     required this.hintUsed,
     required this.gameStarted,
     required this.targetDifficulty,
+    required this.gradedDifficulty,
     required this.paused,
   });
 
@@ -101,6 +103,7 @@ class PersistedGameState {
         'hintUsed': hintUsed,
         'gameStarted': gameStarted,
         'targetDifficulty': targetDifficulty,
+        'gradedDifficulty': gradedDifficulty,
         'paused': paused,
       };
 
@@ -153,6 +156,7 @@ class PersistedGameState {
         hintUsed: json['hintUsed'] as bool,
         gameStarted: json['gameStarted'] as bool,
         targetDifficulty: json['targetDifficulty'] as String,
+        gradedDifficulty: json['gradedDifficulty'] as String,
         paused: json['paused'] as bool,
       );
     } catch (_) {

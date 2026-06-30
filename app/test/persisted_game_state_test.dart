@@ -135,6 +135,7 @@ void main() {
       hintUsed: true,
       gameStarted: true,
       targetDifficulty: 'medium',
+      gradedDifficulty: 'easy',   // differs from target to confirm both fields round-trip independently
       paused: true,
     );
 
@@ -154,6 +155,7 @@ void main() {
     expect(decoded.hintUsed, isTrue);
     expect(decoded.gameStarted, isTrue);
     expect(decoded.targetDifficulty, 'medium');
+    expect(decoded.gradedDifficulty, 'easy');
     expect(decoded.paused, isTrue);
 
     // board, solution, given — deep list equality.
@@ -269,6 +271,13 @@ void main() {
       reason: 'wrong schema version should return null',
     );
 
+    // Old schema version (v:1) — treated as stale, discarded.
+    expect(
+      PersistedGameState.fromJson({'v': 1, 'gridSize': 9}),
+      isNull,
+      reason: 'v:1 (old schema) should return null',
+    );
+
     // Schema version absent.
     expect(
       PersistedGameState.fromJson({'gridSize': 9}),
@@ -286,7 +295,7 @@ void main() {
     // Missing required key: board absent.
     expect(
       PersistedGameState.fromJson({
-        'v': 1,
+        'v': 2,
         'gridSize': 9,
         // board intentionally omitted
         'solution': List<int>.filled(81, 1),
@@ -300,6 +309,7 @@ void main() {
         'hintUsed': false,
         'gameStarted': true,
         'targetDifficulty': 'easy',
+        'gradedDifficulty': 'easy',
         'paused': false,
       }),
       isNull,
@@ -309,7 +319,7 @@ void main() {
     // Missing required bool: hintUsed absent (cast to bool throws).
     expect(
       PersistedGameState.fromJson({
-        'v': 1,
+        'v': 2,
         'gridSize': 9,
         'board': List<int>.filled(81, 0),
         'solution': List<int>.filled(81, 1),
@@ -323,6 +333,7 @@ void main() {
         // hintUsed intentionally omitted
         'gameStarted': false,
         'targetDifficulty': 'hard',
+        'gradedDifficulty': 'hard',
         'paused': false,
       }),
       isNull,
