@@ -7,6 +7,8 @@ import 'stats_repository.dart';
 import 'stats_screen.dart';
 import 'settings_repository.dart';
 import 'settings_screen.dart';
+import 'game_state_repository.dart';
+import 'persisted_game_state.dart';
 
 void main() {
   runApp(const SudokuApp());
@@ -61,6 +63,7 @@ class _GameScreenState extends State<GameScreen>
   int _boardVersion = 0;
   int _mistakeCount = 0;
   int _hintCount = 0;
+  Duration _elapsedAtRestore = Duration.zero;
 
   late final Stopwatch _stopwatch;
   Timer? _ticker;
@@ -148,6 +151,7 @@ class _GameScreenState extends State<GameScreen>
           (r) => List.generate(_config.size, (c) => Set.of(s.notes[r][c])));
       _boardVersion++;
     });
+    _saveGame();
   }
 
   void _redo() {
@@ -160,6 +164,7 @@ class _GameScreenState extends State<GameScreen>
           (r) => List.generate(_config.size, (c) => Set.of(s.notes[r][c])));
       _boardVersion++;
     });
+    _saveGame();
   }
 
   void _onCellTap(int row, int col) {
@@ -173,6 +178,7 @@ class _GameScreenState extends State<GameScreen>
     setState(() => _paused = true);
     _stopwatch.stop();
     _ticker?.cancel();
+    _saveGame();
   }
 
   void _onResume() {
@@ -182,6 +188,7 @@ class _GameScreenState extends State<GameScreen>
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       setState(() {});
     });
+    _saveGame();
   }
 
   void _onDigit(int digit) {
@@ -197,6 +204,7 @@ class _GameScreenState extends State<GameScreen>
         if (!_notes[r][c].add(digit)) _notes[r][c].remove(digit);
         _boardVersion++;
       });
+      _saveGame();
       return;
     }
 
@@ -214,6 +222,7 @@ class _GameScreenState extends State<GameScreen>
       if (_solution.valueAt(r, c) != digit) _mistakeCount++;
       _boardVersion++;
     });
+    _saveGame();
     if (_soundEnabled) HapticFeedback.lightImpact();
     if (!_puzzle.isValidPlacement(r, c, digit)) {
       _shakingCell = (r, c);
@@ -237,6 +246,7 @@ class _GameScreenState extends State<GameScreen>
       }
       _boardVersion++;
     });
+    _saveGame();
   }
 
   static const _maxAttempts = 50;
@@ -304,8 +314,9 @@ class _GameScreenState extends State<GameScreen>
     _completed = true;
     _stopwatch.stop();
     _ticker?.cancel();
+    unawaited(GameStateRepository().clear());
     if (_soundEnabled) HapticFeedback.mediumImpact();
-    final elapsed = _stopwatch.elapsed;
+    final elapsed = _stopwatch.elapsed + _elapsedAtRestore;
     final hintUsed = _hintUsed;
     final difficulty = _difficulty;
     final gridSize = _config.size;
@@ -372,7 +383,7 @@ class _GameScreenState extends State<GameScreen>
   }
 
   String get _elapsedDisplay {
-    final e = _stopwatch.elapsed;
+    final e = _stopwatch.elapsed + _elapsedAtRestore;
     final m = e.inMinutes;
     final s = e.inSeconds % 60;
     return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
@@ -421,6 +432,7 @@ class _GameScreenState extends State<GameScreen>
       _selected = (r, c);
       _boardVersion++;
     });
+    _saveGame();
     _checkWin();
   }
 
@@ -447,6 +459,7 @@ class _GameScreenState extends State<GameScreen>
     // new one — guards against orphaned timers regardless of prior pause state.
     _ticker?.cancel();
     _ticker = null;
+    unawaited(GameStateRepository().clear());
     _stopwatch
       ..stop()
       ..reset()
@@ -476,6 +489,40 @@ class _GameScreenState extends State<GameScreen>
     });
   }
 
+  void _saveGame() {
+    if (_completed) return;
+    unawaited(GameStateRepository().save(PersistedGameState(
+      gridSize: _config.size,
+      board: List.generate(
+          _config.size * _config.size,
+          (i) => _puzzle.valueAt(i ~/ _config.size, i % _config.size)),
+      solution: List.generate(
+          _config.size * _config.size,
+          (i) => _solution.valueAt(i ~/ _config.size, i % _config.size)),
+      given: List.generate(
+          _config.size * _config.size,
+          (i) => _isGiven[i ~/ _config.size][i % _config.size] ? 1 : 0),
+      notes: List.generate(
+          _config.size,
+          (r) => List.generate(
+              _config.size, (c) => _notes[r][c].toList()..sort())),
+      undo: _undoStack
+          .map((s) => PersistedSnapshot.fromParts(s.board, s.notes, _config.size))
+          .toList(),
+      redo: _redoStack
+          .map((s) => PersistedSnapshot.fromParts(s.board, s.notes, _config.size))
+          .toList(),
+      elapsedMs: (_stopwatch.elapsed + _elapsedAtRestore).inMilliseconds,
+      mistakeCount: _mistakeCount,
+      hintCount: _hintCount,
+      hintUsed: _hintUsed,
+      gameStarted: _gameStarted,
+      targetDifficulty: widget.targetDifficulty.name,
+      gradedDifficulty: _difficulty.name,
+      paused: _paused,
+    )));
+  }
+
   void _onExitGame() {
     if (!_gameStarted) {
       Navigator.popUntil(context, (r) => r.isFirst);
@@ -503,6 +550,7 @@ class _GameScreenState extends State<GameScreen>
       ),
     ).then((confirmed) {
       if (confirmed == true && mounted) {
+        unawaited(GameStateRepository().clear());
         Navigator.popUntil(context, (r) => r.isFirst);
       }
     });
@@ -1213,6 +1261,7 @@ class _SelectionScreenState extends State<SelectionScreen> {
 
   void _onPlay() {
     final config = _gridSize == 9 ? GridConfig.classic9() : GridConfig.six();
+    unawaited(GameStateRepository().clear());
     Navigator.push(
       context,
       MaterialPageRoute(
