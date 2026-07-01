@@ -2,10 +2,11 @@ import 'package:flutter/material.dart';
 import 'settings_repository.dart';
 
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key, this.onResetGame});
+  const SettingsScreen({super.key, this.onResetGame, this.onThemeModeChanged});
 
   // Non-null only when opened from GameScreen; drives "Reset current game" row.
   final VoidCallback? onResetGame;
+  final ValueChanged<bool>? onThemeModeChanged;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -102,6 +103,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
       body: ListView(
         padding: const EdgeInsets.symmetric(vertical: 8),
         children: [
+          _SectionHeader('APPEARANCE'),
+          _SwitchTile(
+            label: 'Dark Mode',
+            subtitle: 'Use a dark color theme',
+            value: s.darkMode,
+            onChanged: (v) {
+              _update(s.copyWith(darkMode: v));
+              widget.onThemeModeChanged?.call(v);
+            },
+          ),
+          const SizedBox(height: 24),
           _SectionHeader('GAMEPLAY'),
           _SwitchTile(
             label: 'Error highlighting',

@@ -519,7 +519,13 @@ class _GameScreenState extends State<GameScreen>
     await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => SettingsScreen(onResetGame: _onResetGame),
+        builder: (_) => SettingsScreen(
+          onResetGame: _onResetGame,
+          onThemeModeChanged: (isDark) {
+            _themeModeNotifier.value =
+                isDark ? ThemeMode.dark : ThemeMode.light;
+          },
+        ),
       ),
     );
     if (!mounted) return;
@@ -1509,7 +1515,13 @@ class _SelectionScreenState extends State<SelectionScreen> {
                     onPressed: () => Navigator.push(
                       context,
                       MaterialPageRoute(
-                          builder: (_) => const SettingsScreen()),
+                          builder: (_) => SettingsScreen(
+                                onThemeModeChanged: (isDark) {
+                                  _themeModeNotifier.value = isDark
+                                      ? ThemeMode.dark
+                                      : ThemeMode.light;
+                                },
+                              )),
                     ),
                   ),
                   IconButton(
