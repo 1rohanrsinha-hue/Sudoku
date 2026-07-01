@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:math';
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:engine/engine.dart';
 import 'package:flutter/services.dart';
+import 'app_background.dart';
 import 'stats_repository.dart';
 import 'stats_screen.dart';
 import 'settings_repository.dart';
@@ -13,11 +15,15 @@ import 'app_theme.dart';
 
 final _themeModeNotifier = ValueNotifier<ThemeMode>(ThemeMode.light);
 const _lightControlGray = Color(0xFFD0D0D0);
+const _pauseOverlayTint = Color(0x4D000000);
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final settings = await SettingsRepository().load();
-  _themeModeNotifier.value = settings.darkMode ? ThemeMode.dark : ThemeMode.light;
+  _themeModeNotifier.value = settings.darkMode
+      ? ThemeMode.dark
+      : ThemeMode.light;
+  appWallpaperNotifier.value = AppWallpaper.fromStorageKey(settings.wallpaper);
   runApp(const SudokuApp());
 }
 
@@ -42,12 +48,18 @@ class SudokuApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return ValueListenableBuilder<ThemeMode>(
       valueListenable: _themeModeNotifier,
-      builder: (context, themeMode, _) => MaterialApp(
-        debugShowCheckedModeBanner: false,
-        theme: AppTheme.light,
-        darkTheme: AppTheme.dark,
-        themeMode: themeMode,
-        home: const SelectionScreen(),
+      builder: (context, themeMode, _) => ValueListenableBuilder<AppWallpaper>(
+        valueListenable: appWallpaperNotifier,
+        builder: (context, wallpaper, _) {
+          final active = wallpaper != AppWallpaper.none;
+          return MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: active ? AppTheme.wallpaper : AppTheme.light,
+            darkTheme: active ? AppTheme.wallpaper : AppTheme.dark,
+            themeMode: active ? ThemeMode.dark : themeMode,
+            home: const SelectionScreen(),
+          );
+        },
       ),
     );
   }
@@ -159,7 +171,10 @@ class _GameScreenState extends State<GameScreen>
   }
 
   void _initFresh() {
-    final result = _generateForDifficulty(widget.config, widget.targetDifficulty);
+    final result = _generateForDifficulty(
+      widget.config,
+      widget.targetDifficulty,
+    );
     _puzzle = result.puzzle;
     _solution = result.solution;
     _difficulty = _config.size == 9
@@ -183,41 +198,51 @@ class _GameScreenState extends State<GameScreen>
     final graded = _parseDifficulty(snap.gradedDifficulty);
     if (graded == null) return false;
 
-    _difficulty       = graded;
-    final size        = _config.size;
-    _puzzle           = Board.fromList(_config, snap.board);
-    _solution         = Board.fromList(_config, snap.solution);
-    _isGiven          = List.generate(size,
-        (r) => List.generate(size, (c) => snap.given[r * size + c] == 1));
-    _notes            = List.generate(size,
-        (r) => List.generate(size, (c) => Set<int>.of(snap.notes[r][c])));
-    _undoStack.addAll(snap.undo.map(
-        (s) => _GameSnapshot(s.toBoard(_config), s.toNotes(size))));
-    _redoStack.addAll(snap.redo.map(
-        (s) => _GameSnapshot(s.toBoard(_config), s.toNotes(size))));
-    _mistakeCount     = snap.mistakeCount;
+    _difficulty = graded;
+    final size = _config.size;
+    _puzzle = Board.fromList(_config, snap.board);
+    _solution = Board.fromList(_config, snap.solution);
+    _isGiven = List.generate(
+      size,
+      (r) => List.generate(size, (c) => snap.given[r * size + c] == 1),
+    );
+    _notes = List.generate(
+      size,
+      (r) => List.generate(size, (c) => Set<int>.of(snap.notes[r][c])),
+    );
+    _undoStack.addAll(
+      snap.undo.map((s) => _GameSnapshot(s.toBoard(_config), s.toNotes(size))),
+    );
+    _redoStack.addAll(
+      snap.redo.map((s) => _GameSnapshot(s.toBoard(_config), s.toNotes(size))),
+    );
+    _mistakeCount = snap.mistakeCount;
     // TODO(Phase H): rename persisted key hintCount -> hintsRemaining (schema v3).
     // Field is _hintsRemaining but still hydrates from the old key.
-    _hintsRemaining   = snap.hintCount;
-    _hintUsed         = snap.hintUsed;
-    _gameStarted      = snap.gameStarted;
+    _hintsRemaining = snap.hintCount;
+    _hintUsed = snap.hintUsed;
+    _gameStarted = snap.gameStarted;
     _elapsedAtRestore = Duration(milliseconds: snap.elapsedMs);
-    _boardVersion     = 1;
-    _paused           = snap.paused;
-    _stopwatch        = Stopwatch();
+    _boardVersion = 1;
+    _paused = snap.paused;
+    _stopwatch = Stopwatch();
     if (!snap.paused) {
       _stopwatch.start();
       _ticker = Timer.periodic(
-          const Duration(seconds: 1), (_) => setState(() {}));
+        const Duration(seconds: 1),
+        (_) => setState(() {}),
+      );
     }
     return true;
   }
 
   _GameSnapshot _snapshot() => _GameSnapshot(
-        _puzzle.copy(),
-        List.generate(_config.size,
-            (r) => List.generate(_config.size, (c) => Set.of(_notes[r][c]))),
-      );
+    _puzzle.copy(),
+    List.generate(
+      _config.size,
+      (r) => List.generate(_config.size, (c) => Set.of(_notes[r][c])),
+    ),
+  );
 
   void _pushUndo() {
     _undoStack.add(_snapshot());
@@ -230,8 +255,10 @@ class _GameScreenState extends State<GameScreen>
       _redoStack.add(_snapshot());
       final s = _undoStack.removeLast();
       _puzzle = s.board;
-      _notes = List.generate(_config.size,
-          (r) => List.generate(_config.size, (c) => Set.of(s.notes[r][c])));
+      _notes = List.generate(
+        _config.size,
+        (r) => List.generate(_config.size, (c) => Set.of(s.notes[r][c])),
+      );
       _boardVersion++;
     });
     _saveGame();
@@ -243,8 +270,10 @@ class _GameScreenState extends State<GameScreen>
       _undoStack.add(_snapshot());
       final s = _redoStack.removeLast();
       _puzzle = s.board;
-      _notes = List.generate(_config.size,
-          (r) => List.generate(_config.size, (c) => Set.of(s.notes[r][c])));
+      _notes = List.generate(
+        _config.size,
+        (r) => List.generate(_config.size, (c) => Set.of(s.notes[r][c])),
+      );
       _boardVersion++;
     });
     _saveGame();
@@ -272,6 +301,24 @@ class _GameScreenState extends State<GameScreen>
       setState(() {});
     });
     _saveGame();
+  }
+
+  Widget _pauseOverlayContent(ColorScheme cs) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.play_circle_outline_rounded, size: 56, color: cs.primary),
+        const SizedBox(height: 12),
+        Text(
+          'Tap to resume',
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w600,
+            color: cs.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
   }
 
   void _onDigit(int digit) {
@@ -341,20 +388,20 @@ class _GameScreenState extends State<GameScreen>
     if (config.size == 9) {
       return switch (d) {
         Difficulty.beginner => 50,
-        Difficulty.easy     => 40 - step * 2, // 40→38→36→34→32
-        Difficulty.medium   => 34 - step * 2, // 34→32→30→28→26
-        Difficulty.hard     => null,
-        Difficulty.expert   => null,
+        Difficulty.easy => 40 - step * 2, // 40→38→36→34→32
+        Difficulty.medium => 34 - step * 2, // 34→32→30→28→26
+        Difficulty.hard => null,
+        Difficulty.expert => null,
       };
     } else {
       // 6×6: fixed band tops — technique grader yields only Beginner on 6×6
       // (220-puzzle probe: easy=2, medium=0); difficulty assigned from requested tier.
       return switch (d) {
         Difficulty.beginner => 20, // band 18–20
-        Difficulty.easy     => 17, // band 15–17
-        Difficulty.medium   => 14, // band 13–14
-        Difficulty.hard     => 12, // band 11–12
-        _                   => 12,
+        Difficulty.easy => 17, // band 15–17
+        Difficulty.medium => 14, // band 13–14
+        Difficulty.hard => 12, // band 11–12
+        _ => 12,
       };
     }
   }
@@ -362,17 +409,22 @@ class _GameScreenState extends State<GameScreen>
   GeneratedPuzzle _generateForDifficulty(GridConfig config, Difficulty target) {
     if (config.size != 9) {
       // 6×6: single-pass, clue-count band — no grade-match loop needed.
-      return Generator().generate(config,
-          targetClues: _targetCluesFor(config, target, 0),
-          seed: _rng.nextInt(0xFFFFFF));
+      return Generator().generate(
+        config,
+        targetClues: _targetCluesFor(config, target, 0),
+        seed: _rng.nextInt(0xFFFFFF),
+      );
     }
     GeneratedPuzzle? bestSoFar;
     Difficulty? bestGraded;
     int bestDistance = 999;
     for (var i = 0; i < _maxAttempts; i++) {
       final clueHint = _targetCluesFor(config, target, i);
-      final result = Generator().generate(config,
-          targetClues: clueHint, seed: _rng.nextInt(0xFFFFFF));
+      final result = Generator().generate(
+        config,
+        targetClues: clueHint,
+        seed: _rng.nextInt(0xFFFFFF),
+      );
       final graded = DifficultyGrader().grade(result.puzzle, result.solution);
       if (graded == target) return result;
       final dist = (graded.index - target.index).abs();
@@ -404,7 +456,12 @@ class _GameScreenState extends State<GameScreen>
     final hintUsed = _hintUsed;
     final difficulty = _difficulty;
     final gridSize = _config.size;
-    StatsRepository().recordGameCompleted(gridSize, difficulty, elapsed, hintUsed);
+    StatsRepository().recordGameCompleted(
+      gridSize,
+      difficulty,
+      elapsed,
+      hintUsed,
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _showCompletionDialog();
     });
@@ -455,7 +512,8 @@ class _GameScreenState extends State<GameScreen>
               backgroundColor: cs.primary,
               foregroundColor: cs.onPrimary,
               shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8)),
+                borderRadius: BorderRadius.circular(8),
+              ),
             ),
             child: const Text(
               'New Game',
@@ -506,7 +564,8 @@ class _GameScreenState extends State<GameScreen>
               backgroundColor: cs.primary,
               foregroundColor: cs.onPrimary,
               shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8)),
+                borderRadius: BorderRadius.circular(8),
+              ),
             ),
             child: const Text(
               'New Game',
@@ -580,9 +639,11 @@ class _GameScreenState extends State<GameScreen>
         builder: (_) => SettingsScreen(
           onResetGame: _onResetGame,
           onThemeModeChanged: (isDark) {
-            _themeModeNotifier.value =
-                isDark ? ThemeMode.dark : ThemeMode.light;
+            _themeModeNotifier.value = isDark
+                ? ThemeMode.dark
+                : ThemeMode.light;
           },
+          onWallpaperChanged: (w) => appWallpaperNotifier.value = w,
         ),
       ),
     );
@@ -617,7 +678,9 @@ class _GameScreenState extends State<GameScreen>
         }
       }
       _notes = List.generate(
-          _config.size, (_) => List.generate(_config.size, (_) => <int>{}));
+        _config.size,
+        (_) => List.generate(_config.size, (_) => <int>{}),
+      );
       _undoStack.clear();
       _redoStack.clear();
       _hintUsed = false;
@@ -634,36 +697,52 @@ class _GameScreenState extends State<GameScreen>
 
   void _saveGame() {
     if (_completed || _failed) return;
-    unawaited(GameStateRepository().save(PersistedGameState(
-      gridSize: _config.size,
-      board: List.generate(
-          _config.size * _config.size,
-          (i) => _puzzle.valueAt(i ~/ _config.size, i % _config.size)),
-      solution: List.generate(
-          _config.size * _config.size,
-          (i) => _solution.valueAt(i ~/ _config.size, i % _config.size)),
-      given: List.generate(
-          _config.size * _config.size,
-          (i) => _isGiven[i ~/ _config.size][i % _config.size] ? 1 : 0),
-      notes: List.generate(
-          _config.size,
-          (r) => List.generate(
-              _config.size, (c) => _notes[r][c].toList()..sort())),
-      undo: _undoStack
-          .map((s) => PersistedSnapshot.fromParts(s.board, s.notes, _config.size))
-          .toList(),
-      redo: _redoStack
-          .map((s) => PersistedSnapshot.fromParts(s.board, s.notes, _config.size))
-          .toList(),
-      elapsedMs: (_stopwatch.elapsed + _elapsedAtRestore).inMilliseconds,
-      mistakeCount: _mistakeCount,
-      hintCount: _hintsRemaining,
-      hintUsed: _hintUsed,
-      gameStarted: _gameStarted,
-      targetDifficulty: widget.targetDifficulty.name,
-      gradedDifficulty: _difficulty.name,
-      paused: _paused,
-    )));
+    unawaited(
+      GameStateRepository().save(
+        PersistedGameState(
+          gridSize: _config.size,
+          board: List.generate(
+            _config.size * _config.size,
+            (i) => _puzzle.valueAt(i ~/ _config.size, i % _config.size),
+          ),
+          solution: List.generate(
+            _config.size * _config.size,
+            (i) => _solution.valueAt(i ~/ _config.size, i % _config.size),
+          ),
+          given: List.generate(
+            _config.size * _config.size,
+            (i) => _isGiven[i ~/ _config.size][i % _config.size] ? 1 : 0,
+          ),
+          notes: List.generate(
+            _config.size,
+            (r) => List.generate(
+              _config.size,
+              (c) => _notes[r][c].toList()..sort(),
+            ),
+          ),
+          undo: _undoStack
+              .map(
+                (s) =>
+                    PersistedSnapshot.fromParts(s.board, s.notes, _config.size),
+              )
+              .toList(),
+          redo: _redoStack
+              .map(
+                (s) =>
+                    PersistedSnapshot.fromParts(s.board, s.notes, _config.size),
+              )
+              .toList(),
+          elapsedMs: (_stopwatch.elapsed + _elapsedAtRestore).inMilliseconds,
+          mistakeCount: _mistakeCount,
+          hintCount: _hintsRemaining,
+          hintUsed: _hintUsed,
+          gameStarted: _gameStarted,
+          targetDifficulty: widget.targetDifficulty.name,
+          gradedDifficulty: _difficulty.name,
+          paused: _paused,
+        ),
+      ),
+    );
   }
 
   void _onExitGame() {
@@ -675,8 +754,10 @@ class _GameScreenState extends State<GameScreen>
       context: context,
       builder: (_) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Abandon this game?',
-            style: TextStyle(fontWeight: FontWeight.w700)),
+        title: const Text(
+          'Abandon this game?',
+          style: TextStyle(fontWeight: FontWeight.w700),
+        ),
         content: const Text('Your progress will be lost.'),
         actions: [
           TextButton(
@@ -686,7 +767,8 @@ class _GameScreenState extends State<GameScreen>
           TextButton(
             onPressed: () => Navigator.of(context).pop(true),
             style: TextButton.styleFrom(
-                foregroundColor: const Color(0xFFD32F2F)),
+              foregroundColor: const Color(0xFFD32F2F),
+            ),
             child: const Text('Abandon'),
           ),
         ],
@@ -703,10 +785,11 @@ class _GameScreenState extends State<GameScreen>
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
+      body: AppBackground(
+        child: SafeArea(
+          child: Column(
+            children: [
+              Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
                 child: SizedBox(
                   height: 40,
@@ -722,7 +805,9 @@ class _GameScreenState extends State<GameScreen>
                                 iconSize: 22,
                                 padding: EdgeInsets.zero,
                                 constraints: const BoxConstraints(
-                                    minWidth: 40, minHeight: 40),
+                                  minWidth: 40,
+                                  minHeight: 40,
+                                ),
                                 onPressed: _onExitGame,
                               ),
                       ),
@@ -752,7 +837,9 @@ class _GameScreenState extends State<GameScreen>
                                     iconSize: 22,
                                     padding: EdgeInsets.zero,
                                     constraints: const BoxConstraints(
-                                        minWidth: 40, minHeight: 40),
+                                      minWidth: 40,
+                                      minHeight: 40,
+                                    ),
                                     onPressed: _openSettings,
                                   ),
                                   IconButton(
@@ -765,7 +852,9 @@ class _GameScreenState extends State<GameScreen>
                                     iconSize: 24,
                                     padding: EdgeInsets.zero,
                                     constraints: const BoxConstraints(
-                                        minWidth: 40, minHeight: 40),
+                                      minWidth: 40,
+                                      minHeight: 40,
+                                    ),
                                     onPressed: _paused ? _onResume : _onPause,
                                   ),
                                 ],
@@ -775,132 +864,218 @@ class _GameScreenState extends State<GameScreen>
                   ),
                 ),
               ),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: _StatItem(
-                            value: _difficultyLabel,
-                            align: TextAlign.left,
-                          ),
-                        ),
-                        Expanded(
-                          child: _StatItem(
-                            label: 'Mistakes',
-                            value: '$_mistakeCount/3',
-                            align: TextAlign.center,
-                          ),
-                        ),
-                        Expanded(
-                          child: _StatItem(
-                            label: 'Hints',
-                            value: '$_hintsRemaining/3',
-                            align: TextAlign.right,
-                          ),
-                        ),
-                      ],
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.start,
+                  children: [
+                    const SizedBox(height: 12),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: _StatusTable(
+                        difficultyLabel: _difficultyLabel,
+                        mistakeCount: _mistakeCount,
+                        hintsRemaining: _hintsRemaining,
+                      ),
                     ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                  child: AspectRatio(
-                    aspectRatio: 1,
-                    child: Stack(
-                      children: [
-                        SudokuGrid(
-                          config: _config,
-                          puzzle: _puzzle,
-                          isGiven: _isGiven,
-                          notes: _notes,
-                          selected: _selected,
-                          highlightedDigit: (_sameNumberHighlight && _selected != null)
-                              ? _puzzle.valueAt(_selected!.$1, _selected!.$2)
-                              : 0,
-                          showErrors: _showErrors,
-                          boardVersion: _boardVersion,
-                          shakeAnimation: _shakeAnimation,
-                          shakingCell: _shakingCell,
-                          onCellTap: _onCellTap,
-                        ),
-                        if (_paused)
-                          GestureDetector(
-                            onTap: _onResume,
-                            child: Container(
-                              color: Theme.of(context).scaffoldBackgroundColor,
-                              alignment: Alignment.center,
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.play_circle_outline_rounded,
-                                    size: 56,
-                                    color: cs.primary,
-                                  ),
-                                  const SizedBox(height: 12),
-                                  Text(
-                                    'Tap to resume',
-                                    style: TextStyle(
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.w600,
-                                      color: cs.onSurfaceVariant,
+                    const SizedBox(height: 22),
+                    Flexible(
+                      fit: FlexFit.loose,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+                        child: AspectRatio(
+                          aspectRatio: 1,
+                          child: ValueListenableBuilder<AppWallpaper>(
+                            valueListenable: appWallpaperNotifier,
+                            builder: (context, wallpaper, _) {
+                              final wallpaperActive =
+                                  wallpaper != AppWallpaper.none;
+                              final boardStack = ClipRRect(
+                                borderRadius: BorderRadius.circular(8),
+                                child: Stack(
+                                  children: [
+                                    SudokuGrid(
+                                      config: _config,
+                                      puzzle: _puzzle,
+                                      isGiven: _isGiven,
+                                      notes: _notes,
+                                      selected: _selected,
+                                      highlightedDigit:
+                                          (_sameNumberHighlight &&
+                                              _selected != null)
+                                          ? _puzzle.valueAt(
+                                              _selected!.$1,
+                                              _selected!.$2,
+                                            )
+                                          : 0,
+                                      showErrors: _showErrors,
+                                      boardVersion: _boardVersion,
+                                      shakeAnimation: _shakeAnimation,
+                                      shakingCell: _shakingCell,
+                                      onCellTap: _onCellTap,
+                                      wallpaperActive: wallpaperActive,
                                     ),
-                                  ),
-                                ],
+                                    if (_paused)
+                                      GestureDetector(
+                                        onTap: _onResume,
+                                        child: wallpaperActive
+                                            ? Stack(
+                                                fit: StackFit.expand,
+                                                children: [
+                                                  Container(
+                                                    color: Theme.of(
+                                                      context,
+                                                    ).scaffoldBackgroundColor,
+                                                  ),
+                                                  ImageFiltered(
+                                                    imageFilter:
+                                                        ImageFilter.blur(
+                                                          sigmaX: 24,
+                                                          sigmaY: 24,
+                                                        ),
+                                                    child: Image.asset(
+                                                      wallpaper.assetPath!,
+                                                      fit: BoxFit.cover,
+                                                    ),
+                                                  ),
+                                                  Container(
+                                                    color: _pauseOverlayTint,
+                                                  ),
+                                                  Center(
+                                                    child: _pauseOverlayContent(
+                                                      cs,
+                                                    ),
+                                                  ),
+                                                ],
+                                              )
+                                            : Container(
+                                                color: Theme.of(
+                                                  context,
+                                                ).scaffoldBackgroundColor,
+                                                alignment: Alignment.center,
+                                                child: _pauseOverlayContent(cs),
+                                              ),
+                                      ),
+                                  ],
+                                ),
+                              );
+                              if (wallpaper == AppWallpaper.none) {
+                                return boardStack;
+                              }
+                              return FrostedPanel(
+                                tint: wallpaperBoardTint,
+                                borderRadius: 8,
+                                child: boardStack,
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    ValueListenableBuilder<AppWallpaper>(
+                      valueListenable: appWallpaperNotifier,
+                      builder: (context, wallpaper, _) {
+                        final row1 = Row(
+                          children: [
+                            Expanded(
+                              child: Center(
+                                child: _ControlButton(
+                                  icon: Icons.undo,
+                                  label: 'Undo',
+                                  onTap: _undoStack.isEmpty ? null : _undo,
+                                ),
                               ),
                             ),
-                          ),
-                      ],
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Center(
+                                child: _ControlButton(
+                                  icon: Icons.redo,
+                                  label: 'Redo',
+                                  onTap: _redoStack.isEmpty ? null : _redo,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Center(
+                                child: _ControlButton(
+                                  icon: Icons.lightbulb_outline,
+                                  label: 'Hint',
+                                  onTap:
+                                      (_paused ||
+                                          _failed ||
+                                          _hintsRemaining <= 0 ||
+                                          !_hasEmptyCell)
+                                      ? null
+                                      : _onHint,
+                                ),
+                              ),
+                            ),
+                          ],
+                        );
+                        final row2 = Row(
+                          children: [
+                            const Expanded(child: SizedBox()),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Center(
+                                child: _NotesToggle(
+                                  active: _notesMode,
+                                  onToggle: () =>
+                                      setState(() => _notesMode = !_notesMode),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            const Expanded(child: SizedBox()),
+                          ],
+                        );
+                        final controls = Column(
+                          children: [row1, const SizedBox(height: 6), row2],
+                        );
+                        return Padding(
+                          padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
+                          child: wallpaper == AppWallpaper.none
+                              ? controls
+                              : FrostedPanel(
+                                  tint: cs.surface,
+                                  borderRadius: 12,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 4,
+                                    vertical: 4,
+                                  ),
+                                  child: controls,
+                                ),
+                        );
+                      },
                     ),
-                  ),
-                  ),
-                ],
+                    ValueListenableBuilder<AppWallpaper>(
+                      valueListenable: appWallpaperNotifier,
+                      builder: (context, wallpaper, _) {
+                        final pad = NumberPad(
+                          config: _config,
+                          onDigit: _onDigit,
+                          onErase: _onErase,
+                        );
+                        return Padding(
+                          padding: const EdgeInsets.fromLTRB(8, 0, 8, 24),
+                          child: wallpaper == AppWallpaper.none
+                              ? pad
+                              : FrostedPanel(
+                                  tint: cs.surface,
+                                  borderRadius: 12,
+                                  padding: const EdgeInsets.all(6),
+                                  child: pad,
+                                ),
+                        );
+                      },
+                    ),
+                  ],
+                ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  _ControlButton(
-                    icon: Icons.undo,
-                    label: 'Undo',
-                    onTap: _undoStack.isEmpty ? null : _undo,
-                  ),
-                  _ControlButton(
-                    icon: Icons.redo,
-                    label: 'Redo',
-                    onTap: _redoStack.isEmpty ? null : _redo,
-                  ),
-                  _ControlButton(
-                    icon: Icons.lightbulb_outline,
-                    label: 'Hint',
-                    onTap:
-                        (_paused || _failed || _hintsRemaining <= 0 || !_hasEmptyCell)
-                            ? null
-                            : _onHint,
-                  ),
-                  _NotesToggle(
-                    active: _notesMode,
-                    onToggle: () =>
-                        setState(() => _notesMode = !_notesMode),
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 40),
-              child: NumberPad(
-                config: _config,
-                onDigit: _onDigit,
-                onErase: _onErase,
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -923,6 +1098,7 @@ class SudokuGrid extends StatelessWidget {
     required this.shakeAnimation,
     required this.shakingCell,
     required this.onCellTap,
+    this.wallpaperActive = false,
   });
 
   final GridConfig config;
@@ -936,24 +1112,29 @@ class SudokuGrid extends StatelessWidget {
   final Animation<double> shakeAnimation;
   final (int, int)? shakingCell;
   final void Function(int row, int col) onCellTap;
+  final bool wallpaperActive;
 
   @override
   Widget build(BuildContext context) {
     final brightness = Theme.of(context).brightness;
-    final gridColors = brightness == Brightness.dark
-        ? _GridColors.dark()
-        : _GridColors.light();
+    final gridColors = wallpaperActive
+        ? _GridColors.wallpaper()
+        : (brightness == Brightness.dark
+              ? _GridColors.dark()
+              : _GridColors.light());
     return LayoutBuilder(
       builder: (context, constraints) {
         final cellSize = constraints.maxWidth / config.size;
         return GestureDetector(
           onTapDown: (details) {
-            final col = (details.localPosition.dx / cellSize)
-                .floor()
-                .clamp(0, config.size - 1);
-            final row = (details.localPosition.dy / cellSize)
-                .floor()
-                .clamp(0, config.size - 1);
+            final col = (details.localPosition.dx / cellSize).floor().clamp(
+              0,
+              config.size - 1,
+            );
+            final row = (details.localPosition.dy / cellSize).floor().clamp(
+              0,
+              config.size - 1,
+            );
             onCellTap(row, col);
           },
           child: CustomPaint(
@@ -1002,28 +1183,43 @@ class _GridColors {
   final Color conflictText;
 
   factory _GridColors.light() => _GridColors(
-        zoneHighlight: const Color(0xFFD4E4FF),
-        selectedCell: const Color(0xFF9BBFFF),
-        sameNumberHighlight: const Color(0xFFFFF3E0),
-        noteText: const Color(0xFF7A90B0),
-        thinLine: Colors.grey.shade400,
-        thickLine: Colors.black,
-        givenText: Colors.black,
-        enteredText: const Color(0xFF1A6FC4),
-        conflictText: const Color(0xFFD32F2F),
-      );
+    zoneHighlight: const Color(0xFFD4E4FF),
+    selectedCell: const Color(0xFF9BBFFF),
+    sameNumberHighlight: const Color(0xFFFFF3E0),
+    noteText: const Color(0xFF7A90B0),
+    thinLine: Colors.grey.shade400,
+    thickLine: Colors.black,
+    givenText: Colors.black,
+    enteredText: const Color(0xFF1A6FC4),
+    conflictText: const Color(0xFFD32F2F),
+  );
 
   factory _GridColors.dark() => _GridColors(
-        zoneHighlight: const Color(0xFF1A2840),
-        selectedCell: const Color(0xFF1E3C6E),
-        sameNumberHighlight: const Color(0xFF2A2010),
-        noteText: const Color(0xFF5A7294),
-        thinLine: const Color(0xFF2E3450),
-        thickLine: const Color(0xFFCDD3E8),
-        givenText: const Color(0xFFE4E8F5),
-        enteredText: const Color(0xFF4A9FE4),
-        conflictText: const Color(0xFFEF5350),
-      );
+    zoneHighlight: const Color(0xFF1A2840),
+    selectedCell: const Color(0xFF1E3C6E),
+    sameNumberHighlight: const Color(0xFF2A2010),
+    noteText: const Color(0xFF5A7294),
+    thinLine: const Color(0xFF2E3450),
+    thickLine: const Color(0xFFCDD3E8),
+    givenText: const Color(0xFFE4E8F5),
+    enteredText: const Color(0xFF4A9FE4),
+    conflictText: const Color(0xFFEF5350),
+  );
+
+  // Same as .dark() except the grid lines: dark-toned lines disappear against
+  // a busy wallpaper photo, so thin cell lines get a soft white and thick
+  // box/outer lines get full white, keeping the thin/thick hierarchy visible.
+  factory _GridColors.wallpaper() => _GridColors(
+    zoneHighlight: const Color(0xFF1A2840),
+    selectedCell: const Color(0xFF1E3C6E),
+    sameNumberHighlight: const Color(0xFF2A2010),
+    noteText: const Color(0xFF5A7294),
+    thinLine: const Color(0xB3FFFFFF),
+    thickLine: Colors.white,
+    givenText: const Color(0xFFE4E8F5),
+    enteredText: const Color(0xFF4A9FE4),
+    conflictText: const Color(0xFFEF5350),
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -1041,16 +1237,16 @@ class _GridColors {
 
   @override
   int get hashCode => Object.hash(
-        zoneHighlight,
-        selectedCell,
-        sameNumberHighlight,
-        noteText,
-        thinLine,
-        thickLine,
-        givenText,
-        enteredText,
-        conflictText,
-      );
+    zoneHighlight,
+    selectedCell,
+    sameNumberHighlight,
+    noteText,
+    thinLine,
+    thickLine,
+    givenText,
+    enteredText,
+    conflictText,
+  );
 }
 
 class _GridPainter extends CustomPainter {
@@ -1081,7 +1277,7 @@ class _GridPainter extends CustomPainter {
   final _GridColors colors;
 
   static const _thin = 1.0;
-  static const _thick = 3.0;
+  static const _thick = 2.0;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1118,21 +1314,39 @@ class _GridPainter extends CustomPainter {
       ..strokeWidth = _thin
       ..style = PaintingStyle.stroke;
     final thickPaint = Paint()
-      ..color = colors.thickLine
+      ..color = colors.thickLine.withAlpha(179)
       ..strokeWidth = _thick
       ..style = PaintingStyle.stroke;
 
     for (var col = 0; col <= n; col++) {
       final x = col * cellSize;
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height),
-          _lineWeight(col, n, config.boxCols, thinPaint, thickPaint));
+      canvas.drawLine(
+        Offset(x, 0),
+        Offset(x, size.height),
+        _lineWeight(col, n, config.boxCols, thinPaint, thickPaint),
+      );
     }
     for (var row = 0; row <= n; row++) {
       final y = row * cellSize;
-      canvas.drawLine(Offset(0, y), Offset(size.width, y),
-          _lineWeight(row, n, config.boxRows, thinPaint, thickPaint));
+      canvas.drawLine(
+        Offset(0, y),
+        Offset(size.width, y),
+        _lineWeight(row, n, config.boxRows, thinPaint, thickPaint),
+      );
     }
-    canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), thickPaint);
+    final borderInset = _thick / 2;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(
+          borderInset,
+          borderInset,
+          size.width - _thick,
+          size.height - _thick,
+        ),
+        const Radius.circular(8),
+      ),
+      thickPaint,
+    );
 
     // 3. Cell content — value or notes.
     for (var r = 0; r < n; r++) {
@@ -1158,13 +1372,13 @@ class _GridPainter extends CustomPainter {
       text: TextSpan(
         text: '$v',
         style: TextStyle(
-          fontSize: cellSize * 0.55,
+          fontSize: cellSize * 0.62,
           fontWeight: given ? FontWeight.w700 : FontWeight.w500,
           color: given
               ? colors.givenText
               : conflict
-                  ? colors.conflictText
-                  : colors.enteredText,
+              ? colors.conflictText
+              : colors.enteredText,
         ),
       ),
       textDirection: TextDirection.ltr,
@@ -1180,7 +1394,12 @@ class _GridPainter extends CustomPainter {
   }
 
   void _drawNotes(
-      Canvas canvas, int r, int c, Set<int> cellNotes, double cellSize) {
+    Canvas canvas,
+    int r,
+    int c,
+    Set<int> cellNotes,
+    double cellSize,
+  ) {
     // Mini-grid: digit d occupies position (row, col) derived from GridConfig
     // box geometry so the layout adapts to both 6×6 and 9×9.
     final noteW = cellSize / config.boxCols;
@@ -1233,53 +1452,66 @@ class _GridPainter extends CustomPainter {
 
 // ── Status row ────────────────────────────────────────────────────────────────
 
-class _StatItem extends StatelessWidget {
-  const _StatItem({
-    required this.value,
-    required this.align,
-    this.label,
+class _StatusTable extends StatelessWidget {
+  const _StatusTable({
+    required this.difficultyLabel,
+    required this.mistakeCount,
+    required this.hintsRemaining,
   });
 
-  final String? label;
+  final String difficultyLabel;
+  final int mistakeCount;
+  final int hintsRemaining;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: _StatusColumn(label: 'Difficulty', value: difficultyLabel),
+        ),
+        Expanded(
+          child: _StatusColumn(label: 'Mistakes', value: '$mistakeCount/3'),
+        ),
+        Expanded(
+          child: _StatusColumn(label: 'Hints', value: '$hintsRemaining/3'),
+        ),
+      ],
+    );
+  }
+}
+
+class _StatusColumn extends StatelessWidget {
+  const _StatusColumn({required this.label, required this.value});
+
+  final String label;
   final String value;
-  final TextAlign align;
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    if (label == null) {
-      return Text(
-        value,
-        textAlign: align,
-        style: TextStyle(
-          fontSize: 13,
-          fontWeight: FontWeight.w600,
-          color: cs.onSurface,
+    return Column(
+      children: [
+        Text(
+          label,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w500,
+            color: cs.onSurfaceVariant,
+          ),
         ),
-      );
-    }
-    return Text.rich(
-      TextSpan(
-        children: [
-          TextSpan(
-            text: '$label: ',
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w400,
-              color: cs.onSurfaceVariant,
-            ),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 22,
+            fontWeight: FontWeight.w700,
+            color: cs.onSurface,
           ),
-          TextSpan(
-            text: value,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: cs.onSurface,
-            ),
-          ),
-        ],
-      ),
-      textAlign: align,
+        ),
+      ],
     );
   }
 }
@@ -1287,11 +1519,7 @@ class _StatItem extends StatelessWidget {
 // ── Toolbar buttons (Undo / Redo) ─────────────────────────────────────────────
 
 class _ControlButton extends StatelessWidget {
-  const _ControlButton({
-    required this.icon,
-    required this.label,
-    this.onTap,
-  });
+  const _ControlButton({required this.icon, required this.label, this.onTap});
 
   final IconData icon;
   final String label;
@@ -1304,9 +1532,12 @@ class _ControlButton extends StatelessWidget {
     final enabled = onTap != null;
     final fgColor = enabled
         ? (brightness == Brightness.light ? Colors.black : cs.onSurfaceVariant)
-        : (brightness == Brightness.light ? const Color(0xFF757575) : cs.outline);
-    final bgColor =
-        brightness == Brightness.light ? _lightControlGray : cs.surface;
+        : (brightness == Brightness.light
+              ? const Color(0xFF757575)
+              : cs.outline);
+    final bgColor = brightness == Brightness.light
+        ? _lightControlGray
+        : cs.surface;
     return GestureDetector(
       onTap: onTap,
       child: Container(
@@ -1322,12 +1553,12 @@ class _ControlButton extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 15, color: fgColor),
+            Icon(icon, size: 20, color: fgColor),
             const SizedBox(width: 5),
             Text(
               label,
               style: TextStyle(
-                fontSize: 13,
+                fontSize: 16,
                 fontWeight: FontWeight.w600,
                 color: fgColor,
               ),
@@ -1360,19 +1591,17 @@ class _NotesToggle extends StatelessWidget {
         decoration: BoxDecoration(
           color: active ? cs.primary : cs.surface,
           borderRadius: BorderRadius.circular(8),
-          border: active
-              ? null
-              : Border.all(color: cs.outline, width: 1.5),
+          border: active ? null : Border.all(color: cs.outline, width: 1.5),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.edit_outlined, size: 15, color: iconLabelColor),
+            Icon(Icons.edit_outlined, size: 20, color: iconLabelColor),
             const SizedBox(width: 5),
             Text(
               'Notes',
               style: TextStyle(
-                fontSize: 13,
+                fontSize: 16,
                 fontWeight: FontWeight.w600,
                 color: iconLabelColor,
               ),
@@ -1398,21 +1627,50 @@ class NumberPad extends StatelessWidget {
   final void Function(int digit) onDigit;
   final VoidCallback onErase;
 
+  Widget _row(List<Widget> items) {
+    return SizedBox(
+      height: 56,
+      child: Row(
+        children: [
+          for (var i = 0; i < items.length; i++) ...[
+            Expanded(child: items[i]),
+            if (i != items.length - 1) const SizedBox(width: 6),
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (config.size == 9) {
+      return Column(
+        children: [
+          _row([
+            for (int d = 1; d <= 5; d++)
+              _PadButton(label: '$d', onTap: () => onDigit(d)),
+          ]),
+          const SizedBox(height: 6),
+          _row([
+            for (int d = 6; d <= 9; d++)
+              _PadButton(label: '$d', onTap: () => onDigit(d)),
+            _PadButton(icon: Icons.backspace_outlined, onTap: onErase),
+          ]),
+        ],
+      );
+    }
     return SizedBox(
       height: 56,
       child: Row(
         children: [
           for (int d = 1; d <= config.size; d++) ...[
-            Expanded(child: _PadButton(label: '$d', onTap: () => onDigit(d))),
+            Expanded(
+              child: _PadButton(label: '$d', onTap: () => onDigit(d)),
+            ),
             const SizedBox(width: 6),
           ],
           Expanded(
-            child: _PadButton(
-              icon: Icons.backspace_outlined,
-              onTap: onErase,
-            ),
+            child: _PadButton(icon: Icons.backspace_outlined, onTap: onErase),
           ),
         ],
       ),
@@ -1422,7 +1680,7 @@ class NumberPad extends StatelessWidget {
 
 class _PadButton extends StatelessWidget {
   const _PadButton({this.label, this.icon, required this.onTap})
-      : assert(label != null || icon != null);
+    : assert(label != null || icon != null);
 
   final String? label;
   final IconData? icon;
@@ -1433,26 +1691,21 @@ class _PadButton extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final brightness = Theme.of(context).brightness;
     final isLight = brightness == Brightness.light;
-    final bgColor = isLight ? _lightControlGray : cs.surface;
     final fgColor = isLight ? Colors.black : cs.onSurface;
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        decoration: BoxDecoration(
-          color: bgColor,
-          borderRadius: BorderRadius.circular(8),
-        ),
         alignment: Alignment.center,
         child: label != null
             ? Text(
                 label!,
                 style: TextStyle(
-                  fontSize: 22,
+                  fontSize: 28,
                   fontWeight: FontWeight.w600,
                   color: fgColor,
                 ),
               )
-            : Icon(icon, size: 22, color: fgColor),
+            : Icon(icon, size: 28, color: fgColor),
       ),
     );
   }
@@ -1516,17 +1769,17 @@ class _SelectionScreenState extends State<SelectionScreen> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => GameScreen(
-          config: config,
-          targetDifficulty: _difficulty,
-        ),
+        builder: (_) =>
+            GameScreen(config: config, targetDifficulty: _difficulty),
       ),
     ).then((_) => _reloadSavedGame());
   }
 
   void _onResume() {
     final saved = _savedGame!;
-    final config = saved.gridSize == 9 ? GridConfig.classic9() : GridConfig.six();
+    final config = saved.gridSize == 9
+        ? GridConfig.classic9()
+        : GridConfig.six();
     final diff = _parseDifficulty(saved.targetDifficulty);
     if (diff == null) {
       unawaited(GameStateRepository().clear());
@@ -1550,161 +1803,175 @@ class _SelectionScreenState extends State<SelectionScreen> {
     final snap = _savedGame;
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SizedBox(height: 16),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Sudoku',
-                          style: TextStyle(
-                            fontSize: 32,
-                            fontWeight: FontWeight.w800,
-                            color: cs.onSurface,
+      body: AppBackground(
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SizedBox(height: 16),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Sudoku',
+                            style: TextStyle(
+                              fontSize: 38,
+                              fontWeight: FontWeight.w800,
+                              color: cs.onSurface,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Choose your puzzle',
+                            style: TextStyle(
+                              fontSize: 17,
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.settings_outlined),
+                      color: cs.onSurfaceVariant,
+                      tooltip: 'Settings',
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => SettingsScreen(
+                            onThemeModeChanged: (isDark) {
+                              _themeModeNotifier.value = isDark
+                                  ? ThemeMode.dark
+                                  : ThemeMode.light;
+                            },
+                            onWallpaperChanged: (w) =>
+                                appWallpaperNotifier.value = w,
                           ),
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Choose your puzzle',
-                          style: TextStyle(fontSize: 15, color: cs.onSurfaceVariant),
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.bar_chart_rounded),
+                      color: cs.onSurfaceVariant,
+                      tooltip: 'Statistics',
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const StatisticsScreen(),
                         ),
-                      ],
+                      ),
                     ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.settings_outlined),
-                    color: cs.onSurfaceVariant,
-                    tooltip: 'Settings',
-                    onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => SettingsScreen(
-                                onThemeModeChanged: (isDark) {
-                                  _themeModeNotifier.value = isDark
-                                      ? ThemeMode.dark
-                                      : ThemeMode.light;
-                                },
-                              )),
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.bar_chart_rounded),
-                    color: cs.onSurfaceVariant,
-                    tooltip: 'Statistics',
-                    onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => const StatisticsScreen()),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 36),
-              Text(
-                'GRID SIZE',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: cs.onSurfaceVariant,
-                  letterSpacing: 1,
+                  ],
                 ),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: _SizeOption(
-                      size: 6,
-                      selected: _gridSize == 6,
-                      onTap: () => _onGridSizeChanged(6),
-                    ),
+                const SizedBox(height: 36),
+                Text(
+                  'GRID SIZE',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: cs.onSurfaceVariant,
+                    letterSpacing: 1,
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _SizeOption(
-                      size: 9,
-                      selected: _gridSize == 9,
-                      onTap: () => _onGridSizeChanged(9),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 36),
-              Text(
-                'DIFFICULTY',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: cs.onSurfaceVariant,
-                  letterSpacing: 1,
                 ),
-              ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final d in _availableDifficulties)
-                    _DifficultyChip(
-                      difficulty: d,
-                      selected: _difficulty == d,
-                      onTap: () => setState(() => _difficulty = d),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _SizeOption(
+                        size: 6,
+                        selected: _gridSize == 6,
+                        onTap: () => _onGridSizeChanged(6),
+                      ),
                     ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _SizeOption(
+                        size: 9,
+                        selected: _gridSize == 9,
+                        onTap: () => _onGridSizeChanged(9),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 36),
+                Text(
+                  'DIFFICULTY',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: cs.onSurfaceVariant,
+                    letterSpacing: 1,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final d in _availableDifficulties)
+                      _DifficultyChip(
+                        difficulty: d,
+                        selected: _difficulty == d,
+                        onTap: () => setState(() => _difficulty = d),
+                      ),
+                  ],
+                ),
+                const Spacer(),
+                if (snap != null) ...[
+                  SizedBox(
+                    width: double.infinity,
+                    height: 56,
+                    child: OutlinedButton(
+                      onPressed: _onResume,
+                      style: OutlinedButton.styleFrom(
+                        side: BorderSide(color: cs.primary, width: 2),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: Text(
+                        'Resume · ${snap.gridSize}×${snap.gridSize} '
+                        '${snap.gradedDifficulty[0].toUpperCase()}'
+                        '${snap.gradedDifficulty.substring(1)}',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          color: cs.primary,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
                 ],
-              ),
-              const Spacer(),
-              if (snap != null) ...[
                 SizedBox(
                   width: double.infinity,
                   height: 56,
-                  child: OutlinedButton(
-                    onPressed: _onResume,
-                    style: OutlinedButton.styleFrom(
-                      side: BorderSide(color: cs.primary, width: 2),
+                  child: ElevatedButton(
+                    onPressed: _onPlay,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: cs.primary,
+                      foregroundColor: Colors.white,
                       shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12)),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
-                    child: Text(
-                      'Resume · ${snap.gridSize}×${snap.gridSize} '
-                      '${snap.gradedDifficulty[0].toUpperCase()}'
-                      '${snap.gradedDifficulty.substring(1)}',
+                    child: const Text(
+                      'Play',
                       style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        color: cs.primary,
+                        fontSize: 21,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
                 ),
-                const SizedBox(height: 12),
               ],
-              SizedBox(
-                width: double.infinity,
-                height: 56,
-                child: ElevatedButton(
-                  onPressed: _onPlay,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: cs.primary,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12)),
-                  ),
-                  child: const Text(
-                    'Play',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -1734,15 +2001,13 @@ class _SizeOption extends StatelessWidget {
         decoration: BoxDecoration(
           color: selected ? cs.primary : cs.surface,
           borderRadius: BorderRadius.circular(12),
-          border: selected
-              ? null
-              : Border.all(color: cs.outline, width: 1.5),
+          border: selected ? null : Border.all(color: cs.outline, width: 1.5),
         ),
         alignment: Alignment.center,
         child: Text(
           '$size×$size',
           style: TextStyle(
-            fontSize: 18,
+            fontSize: 21,
             fontWeight: FontWeight.w700,
             color: selected ? Colors.white : cs.onSurfaceVariant,
           ),
@@ -1776,14 +2041,12 @@ class _DifficultyChip extends StatelessWidget {
         decoration: BoxDecoration(
           color: selected ? cs.primary : cs.surface,
           borderRadius: BorderRadius.circular(20),
-          border: selected
-              ? null
-              : Border.all(color: cs.outline, width: 1.5),
+          border: selected ? null : Border.all(color: cs.outline, width: 1.5),
         ),
         child: Text(
           label,
           style: TextStyle(
-            fontSize: 14,
+            fontSize: 16,
             fontWeight: FontWeight.w600,
             color: selected ? Colors.white : cs.onSurfaceVariant,
           ),
