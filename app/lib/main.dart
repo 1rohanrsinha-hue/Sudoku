@@ -81,6 +81,7 @@ class _GameScreenState extends State<GameScreen>
   bool _hintUsed = false;
   bool _timerVisible = true;
   bool _completed = false;
+  bool _failed = false;
   bool _paused = false;
   bool _gameStarted = false;
   bool _showErrors = true;
@@ -252,7 +253,7 @@ class _GameScreenState extends State<GameScreen>
   }
 
   void _onPause() {
-    if (_completed) return;
+    if (_completed || _failed) return;
     setState(() => _paused = true);
     _stopwatch.stop();
     _ticker?.cancel();
@@ -260,7 +261,7 @@ class _GameScreenState extends State<GameScreen>
   }
 
   void _onResume() {
-    if (_completed) return;
+    if (_completed || _failed) return;
     setState(() => _paused = false);
     _stopwatch.start();
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
@@ -270,6 +271,7 @@ class _GameScreenState extends State<GameScreen>
   }
 
   void _onDigit(int digit) {
+    if (_failed || _completed) return;
     if (_paused) return;
     if (_selected == null) return;
     final (r, c) = _selected!;
@@ -306,6 +308,7 @@ class _GameScreenState extends State<GameScreen>
       _shakingCell = (r, c);
       _shakeController.forward(from: 0.0);
     }
+    _checkLoss();
     _checkWin();
   }
 
@@ -387,7 +390,7 @@ class _GameScreenState extends State<GameScreen>
   }
 
   void _checkWin() {
-    if (_completed) return;
+    if (_completed || _failed) return;
     if (!_puzzle.isSolved) return;
     _completed = true;
     _stopwatch.stop();
@@ -439,6 +442,57 @@ class _GameScreenState extends State<GameScreen>
               style: TextStyle(fontSize: 14, color: cs.onSurfaceVariant),
             ),
           ],
+        ),
+        actionsAlignment: MainAxisAlignment.center,
+        actions: [
+          ElevatedButton(
+            onPressed: () =>
+                Navigator.of(context).popUntil((route) => route.isFirst),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: cs.primary,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8)),
+            ),
+            child: const Text(
+              'New Game',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _checkLoss() {
+    if (_failed || _completed) return;
+    if (_mistakeCount < 3) return;
+    _failed = true;
+    _stopwatch.stop();
+    _ticker?.cancel();
+    unawaited(GameStateRepository().clear());
+    if (_soundEnabled) HapticFeedback.mediumImpact();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _showGameOverDialog();
+    });
+  }
+
+  void _showGameOverDialog() {
+    final cs = Theme.of(context).colorScheme;
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text(
+          'Game Over',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 22),
+        ),
+        content: Text(
+          'You have made 3 mistakes.',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 15, color: cs.onSurfaceVariant),
         ),
         actionsAlignment: MainAxisAlignment.center,
         actions: [
@@ -567,6 +621,7 @@ class _GameScreenState extends State<GameScreen>
       _mistakeCount = 0;
       _gameStarted = false;
       _completed = false;
+      _failed = false;
       _paused = false;
       _selected = null;
       _shakingCell = null;
@@ -575,7 +630,7 @@ class _GameScreenState extends State<GameScreen>
   }
 
   void _saveGame() {
-    if (_completed) return;
+    if (_completed || _failed) return;
     unawaited(GameStateRepository().save(PersistedGameState(
       gridSize: _config.size,
       board: List.generate(
@@ -734,7 +789,7 @@ class _GameScreenState extends State<GameScreen>
                         Expanded(
                           child: _StatItem(
                             label: 'Mistakes',
-                            value: '$_mistakeCount',
+                            value: '$_mistakeCount/3',
                             align: TextAlign.center,
                           ),
                         ),
@@ -821,7 +876,8 @@ class _GameScreenState extends State<GameScreen>
                   _ControlButton(
                     icon: Icons.lightbulb_outline,
                     label: 'Hint',
-                    onTap: (_paused || !_hasEmptyCell) ? null : _onHint,
+                    onTap:
+                        (_paused || _failed || !_hasEmptyCell) ? null : _onHint,
                   ),
                   _NotesToggle(
                     active: _notesMode,
