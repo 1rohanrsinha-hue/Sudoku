@@ -10,7 +10,12 @@ import 'settings_screen.dart';
 import 'game_state_repository.dart';
 import 'persisted_game_state.dart';
 
-void main() {
+final _themeModeNotifier = ValueNotifier<ThemeMode>(ThemeMode.light);
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final settings = await SettingsRepository().load();
+  _themeModeNotifier.value = settings.darkMode ? ThemeMode.dark : ThemeMode.light;
   runApp(const SudokuApp());
 }
 
@@ -33,9 +38,15 @@ class SudokuApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const MaterialApp(
-      debugShowCheckedModeBanner: false,
-      home: SelectionScreen(),
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: _themeModeNotifier,
+      builder: (context, themeMode, _) => MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.light,
+        darkTheme: AppTheme.light,
+        themeMode: themeMode,
+        home: const SelectionScreen(),
+      ),
     );
   }
 }
@@ -1612,4 +1623,11 @@ class _DifficultyChip extends StatelessWidget {
       ),
     );
   }
+}
+
+// ── Theme ─────────────────────────────────────────────────────────────────────
+
+class AppTheme {
+  static ThemeData get light => ThemeData();
+  static ThemeData get dark => ThemeData();
 }

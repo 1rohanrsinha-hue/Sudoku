@@ -6,24 +6,28 @@ class SettingsData {
     this.timerVisible = true,
     this.sameNumberHighlight = true,
     this.soundEnabled = true,
+    this.darkMode = false,
   });
 
   final bool showErrors;
   final bool timerVisible;
   final bool sameNumberHighlight;
   final bool soundEnabled;
+  final bool darkMode;
 
   SettingsData copyWith({
     bool? showErrors,
     bool? timerVisible,
     bool? sameNumberHighlight,
     bool? soundEnabled,
+    bool? darkMode,
   }) =>
       SettingsData(
         showErrors: showErrors ?? this.showErrors,
         timerVisible: timerVisible ?? this.timerVisible,
         sameNumberHighlight: sameNumberHighlight ?? this.sameNumberHighlight,
         soundEnabled: soundEnabled ?? this.soundEnabled,
+        darkMode: darkMode ?? this.darkMode,
       );
 }
 
@@ -32,6 +36,7 @@ class SettingsRepository {
   static const _keyTimerVisible = 'sudoku_setting_timer_visible';
   static const _keySameNumberHighlight = 'sudoku_setting_same_number_highlight';
   static const _keySoundEnabled = 'sudoku_setting_sound_enabled';
+  static const _keyDarkMode = 'sudoku_setting_dark_mode';
 
   Future<SettingsData> load() async {
     final prefs = await SharedPreferences.getInstance();
@@ -40,6 +45,7 @@ class SettingsRepository {
       timerVisible: prefs.getBool(_keyTimerVisible) ?? true,
       sameNumberHighlight: prefs.getBool(_keySameNumberHighlight) ?? true,
       soundEnabled: prefs.getBool(_keySoundEnabled) ?? true,
+      darkMode: prefs.getBool(_keyDarkMode) ?? false,
     );
   }
 
@@ -49,5 +55,6 @@ class SettingsRepository {
     await prefs.setBool(_keyTimerVisible, data.timerVisible);
     await prefs.setBool(_keySameNumberHighlight, data.sameNumberHighlight);
     await prefs.setBool(_keySoundEnabled, data.soundEnabled);
+    await prefs.setBool(_keyDarkMode, data.darkMode);
   }
 }
