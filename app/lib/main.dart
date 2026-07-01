@@ -9,6 +9,7 @@ import 'settings_repository.dart';
 import 'settings_screen.dart';
 import 'game_state_repository.dart';
 import 'persisted_game_state.dart';
+import 'app_theme.dart';
 
 final _themeModeNotifier = ValueNotifier<ThemeMode>(ThemeMode.light);
 
@@ -43,7 +44,7 @@ class SudokuApp extends StatelessWidget {
       builder: (context, themeMode, _) => MaterialApp(
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light,
-        darkTheme: AppTheme.light,
+        darkTheme: AppTheme.dark,
         themeMode: themeMode,
         home: const SelectionScreen(),
       ),
@@ -1623,11 +1624,4 @@ class _DifficultyChip extends StatelessWidget {
       ),
     );
   }
-}
-
-// ── Theme ─────────────────────────────────────────────────────────────────────
-
-class AppTheme {
-  static ThemeData get light => ThemeData();
-  static ThemeData get dark => ThemeData();
 }
