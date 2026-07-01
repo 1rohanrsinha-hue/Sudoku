@@ -871,6 +871,10 @@ class SudokuGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
+    final gridColors = brightness == Brightness.dark
+        ? _GridColors.dark()
+        : _GridColors.light();
     return LayoutBuilder(
       builder: (context, constraints) {
         final cellSize = constraints.maxWidth / config.size;
@@ -897,12 +901,88 @@ class SudokuGrid extends StatelessWidget {
               boardVersion: boardVersion,
               shakeAnimation: shakeAnimation,
               shakingCell: shakingCell,
+              colors: gridColors,
             ),
           ),
         );
       },
     );
   }
+}
+
+class _GridColors {
+  const _GridColors({
+    required this.zoneHighlight,
+    required this.selectedCell,
+    required this.sameNumberHighlight,
+    required this.noteText,
+    required this.thinLine,
+    required this.thickLine,
+    required this.givenText,
+    required this.enteredText,
+    required this.conflictText,
+  });
+
+  final Color zoneHighlight;
+  final Color selectedCell;
+  final Color sameNumberHighlight;
+  final Color noteText;
+  final Color thinLine;
+  final Color thickLine;
+  final Color givenText;
+  final Color enteredText;
+  final Color conflictText;
+
+  factory _GridColors.light() => _GridColors(
+        zoneHighlight: const Color(0xFFD4E4FF),
+        selectedCell: const Color(0xFF9BBFFF),
+        sameNumberHighlight: const Color(0xFFFFF3E0),
+        noteText: const Color(0xFF7A90B0),
+        thinLine: Colors.grey.shade400,
+        thickLine: Colors.black,
+        givenText: Colors.black,
+        enteredText: const Color(0xFF1A6FC4),
+        conflictText: const Color(0xFFD32F2F),
+      );
+
+  factory _GridColors.dark() => _GridColors(
+        zoneHighlight: const Color(0xFF1A2840),
+        selectedCell: const Color(0xFF1E3C6E),
+        sameNumberHighlight: const Color(0xFF2A2010),
+        noteText: const Color(0xFF5A7294),
+        thinLine: const Color(0xFF2E3450),
+        thickLine: const Color(0xFFCDD3E8),
+        givenText: const Color(0xFFE4E8F5),
+        enteredText: const Color(0xFF4A9FE4),
+        conflictText: const Color(0xFFEF5350),
+      );
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is _GridColors &&
+          zoneHighlight == other.zoneHighlight &&
+          selectedCell == other.selectedCell &&
+          sameNumberHighlight == other.sameNumberHighlight &&
+          noteText == other.noteText &&
+          thinLine == other.thinLine &&
+          thickLine == other.thickLine &&
+          givenText == other.givenText &&
+          enteredText == other.enteredText &&
+          conflictText == other.conflictText;
+
+  @override
+  int get hashCode => Object.hash(
+        zoneHighlight,
+        selectedCell,
+        sameNumberHighlight,
+        noteText,
+        thinLine,
+        thickLine,
+        givenText,
+        enteredText,
+        conflictText,
+      );
 }
 
 class _GridPainter extends CustomPainter {
@@ -917,6 +997,7 @@ class _GridPainter extends CustomPainter {
     required this.boardVersion,
     required this.shakeAnimation,
     required this.shakingCell,
+    required this.colors,
   }) : super(repaint: shakeAnimation);
 
   final GridConfig config;
@@ -929,13 +1010,10 @@ class _GridPainter extends CustomPainter {
   final int boardVersion;
   final Animation<double> shakeAnimation;
   final (int, int)? shakingCell;
+  final _GridColors colors;
 
   static const _thin = 1.0;
   static const _thick = 3.0;
-  static const _zoneColor = Color(0xFFD4E4FF);
-  static const _selectedColor = Color(0xFF9BBFFF);
-  static const _sameNumberColor = Color(0xFFFFF3E0);
-  static const _noteColor = Color(0xFF7A90B0);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -946,9 +1024,9 @@ class _GridPainter extends CustomPainter {
     if (selected != null) {
       final (selRow, selCol) = selected!;
       final selBox = config.boxIndex(selRow, selCol);
-      final zonePaint = Paint()..color = _zoneColor;
-      final selPaint = Paint()..color = _selectedColor;
-      final sameNumPaint = Paint()..color = _sameNumberColor;
+      final zonePaint = Paint()..color = colors.zoneHighlight;
+      final selPaint = Paint()..color = colors.selectedCell;
+      final sameNumPaint = Paint()..color = colors.sameNumberHighlight;
 
       for (var r = 0; r < n; r++) {
         for (var c = 0; c < n; c++) {
@@ -968,11 +1046,11 @@ class _GridPainter extends CustomPainter {
 
     // 2. Grid lines.
     final thinPaint = Paint()
-      ..color = Colors.grey.shade400
+      ..color = colors.thinLine
       ..strokeWidth = _thin
       ..style = PaintingStyle.stroke;
     final thickPaint = Paint()
-      ..color = Colors.black
+      ..color = colors.thickLine
       ..strokeWidth = _thick
       ..style = PaintingStyle.stroke;
 
@@ -1015,10 +1093,10 @@ class _GridPainter extends CustomPainter {
           fontSize: cellSize * 0.55,
           fontWeight: given ? FontWeight.w700 : FontWeight.w500,
           color: given
-              ? Colors.black
+              ? colors.givenText
               : conflict
-                  ? const Color(0xFFD32F2F)
-                  : const Color(0xFF1A6FC4),
+                  ? colors.conflictText
+                  : colors.enteredText,
         ),
       ),
       textDirection: TextDirection.ltr,
@@ -1051,7 +1129,7 @@ class _GridPainter extends CustomPainter {
           style: TextStyle(
             fontSize: noteFontSize,
             fontWeight: FontWeight.w500,
-            color: _noteColor,
+            color: colors.noteText,
           ),
         ),
         textDirection: TextDirection.ltr,
@@ -1081,7 +1159,8 @@ class _GridPainter extends CustomPainter {
       old.highlightedDigit != highlightedDigit ||
       old.showErrors != showErrors ||
       old.boardVersion != boardVersion ||
-      old.shakingCell != shakingCell;
+      old.shakingCell != shakingCell ||
+      old.colors != colors;
 }
 
 // ── Status row ────────────────────────────────────────────────────────────────
