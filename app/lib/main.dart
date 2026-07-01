@@ -12,6 +12,7 @@ import 'persisted_game_state.dart';
 import 'app_theme.dart';
 
 final _themeModeNotifier = ValueNotifier<ThemeMode>(ThemeMode.light);
+const _lightControlGray = Color(0xFFD0D0D0);
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -1300,17 +1301,24 @@ class _ControlButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final brightness = Theme.of(context).brightness;
     final enabled = onTap != null;
-    final fgColor = enabled ? cs.onSurfaceVariant : cs.outline;
+    final fgColor = enabled
+        ? (brightness == Brightness.light ? Colors.black : cs.onSurfaceVariant)
+        : (brightness == Brightness.light ? const Color(0xFF757575) : cs.outline);
+    final bgColor =
+        brightness == Brightness.light ? _lightControlGray : cs.surface;
     return GestureDetector(
       onTap: onTap,
       child: Container(
         height: 40,
         padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(
-          color: cs.surface,
+          color: bgColor,
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: cs.outline, width: 1.5),
+          border: brightness == Brightness.light
+              ? null
+              : Border.all(color: cs.outline, width: 1.5),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -1424,11 +1432,15 @@ class _PadButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final brightness = Theme.of(context).brightness;
+    final isLight = brightness == Brightness.light;
+    final bgColor = isLight ? _lightControlGray : cs.surface;
+    final fgColor = isLight ? Colors.black : cs.onSurface;
     return GestureDetector(
       onTap: onTap,
       child: Container(
         decoration: BoxDecoration(
-          color: cs.surface,
+          color: bgColor,
           borderRadius: BorderRadius.circular(8),
         ),
         alignment: Alignment.center,
@@ -1438,10 +1450,10 @@ class _PadButton extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.w600,
-                  color: cs.onSurface,
+                  color: fgColor,
                 ),
               )
-            : Icon(icon, size: 22, color: cs.onSurface),
+            : Icon(icon, size: 22, color: fgColor),
       ),
     );
   }
