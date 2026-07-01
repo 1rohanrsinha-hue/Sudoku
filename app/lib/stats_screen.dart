@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:engine/engine.dart';
+import 'app_background.dart';
 import 'stats_repository.dart';
 
 class StatisticsScreen extends StatefulWidget {
@@ -22,9 +23,11 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        backgroundColor: Colors.transparent,
         elevation: 0,
+        scrolledUnderElevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
           color: cs.onSurface,
@@ -40,46 +43,57 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
         ),
         centerTitle: true,
       ),
-      body: FutureBuilder<Map<(int, Difficulty), StatsRecord>>(
-        future: _statsFuture,
-        builder: (context, snapshot) {
-          if (!snapshot.hasData) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          final stats = snapshot.data!;
-          return SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _GridSection(
-                  label: '9×9',
-                  difficulties: const [
-                    Difficulty.beginner,
-                    Difficulty.easy,
-                    Difficulty.medium,
-                    Difficulty.hard,
-                    Difficulty.expert,
-                  ],
-                  gridSize: 9,
-                  stats: stats,
-                ),
-                const SizedBox(height: 28),
-                _GridSection(
-                  label: '6×6',
-                  difficulties: const [
-                    Difficulty.beginner,
-                    Difficulty.easy,
-                    Difficulty.medium,
-                    Difficulty.hard,
-                  ],
-                  gridSize: 6,
-                  stats: stats,
-                ),
-              ],
+      body: AppBackground(
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.only(top: kToolbarHeight),
+            child: FutureBuilder<Map<(int, Difficulty), StatsRecord>>(
+              future: _statsFuture,
+              builder: (context, snapshot) {
+                if (!snapshot.hasData) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                final stats = snapshot.data!;
+                final scroll = SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _GridSection(
+                        label: '9×9',
+                        difficulties: const [
+                          Difficulty.beginner,
+                          Difficulty.easy,
+                          Difficulty.medium,
+                          Difficulty.hard,
+                          Difficulty.expert,
+                        ],
+                        gridSize: 9,
+                        stats: stats,
+                      ),
+                      const SizedBox(height: 28),
+                      _GridSection(
+                        label: '6×6',
+                        difficulties: const [
+                          Difficulty.beginner,
+                          Difficulty.easy,
+                          Difficulty.medium,
+                          Difficulty.hard,
+                        ],
+                        gridSize: 6,
+                        stats: stats,
+                      ),
+                    ],
+                  ),
+                );
+                return scroll;
+              },
             ),
-          );
-        },
+          ),
+        ),
       ),
     );
   }
@@ -107,7 +121,7 @@ class _GridSection extends StatelessWidget {
         Text(
           label,
           style: TextStyle(
-            fontSize: 13,
+            fontSize: 15,
             fontWeight: FontWeight.w700,
             color: cs.onSurfaceVariant,
             letterSpacing: 1,
@@ -123,11 +137,11 @@ class _GridSection extends StatelessWidget {
             children: [
               _TableHeader(),
               for (var i = 0; i < difficulties.length; i++) ...[
-                if (i > 0)
-                  Divider(height: 1, color: cs.surfaceContainerHigh),
+                if (i > 0) Divider(height: 1, color: cs.surfaceContainerHigh),
                 _TableRow(
                   difficulty: difficulties[i],
-                  record: stats[(gridSize, difficulties[i])] ??
+                  record:
+                      stats[(gridSize, difficulties[i])] ??
                       const StatsRecord(gamesStarted: 0, gamesCompleted: 0),
                 ),
               ],
@@ -156,7 +170,7 @@ class _TableHeader extends StatelessWidget {
             child: Text(
               'Difficulty',
               style: TextStyle(
-                fontSize: 12,
+                fontSize: 13,
                 fontWeight: FontWeight.w700,
                 color: cs.onSurfaceVariant,
               ),
@@ -184,7 +198,7 @@ class _HeaderCell extends StatelessWidget {
         label,
         textAlign: TextAlign.center,
         style: TextStyle(
-          fontSize: 12,
+          fontSize: 13,
           fontWeight: FontWeight.w700,
           color: cs.onSurfaceVariant,
         ),
@@ -233,7 +247,7 @@ class _TableRow extends StatelessWidget {
             child: Text(
               _difficultyLabel,
               style: TextStyle(
-                fontSize: 14,
+                fontSize: 15,
                 fontWeight: FontWeight.w600,
                 color: textColor,
               ),
@@ -244,7 +258,7 @@ class _TableRow extends StatelessWidget {
             child: Text(
               hasActivity ? '${record.gamesStarted}' : '—',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 14, color: textColor),
+              style: TextStyle(fontSize: 15, color: textColor),
             ),
           ),
           Expanded(
@@ -252,7 +266,7 @@ class _TableRow extends StatelessWidget {
             child: Text(
               _successLabel,
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 14, color: textColor),
+              style: TextStyle(fontSize: 15, color: textColor),
             ),
           ),
           Expanded(
@@ -261,10 +275,8 @@ class _TableRow extends StatelessWidget {
               _bestTimeLabel,
               textAlign: TextAlign.center,
               style: TextStyle(
-                fontSize: 14,
-                color: record.bestTimeSecs != null
-                    ? cs.primary
-                    : textColor,
+                fontSize: 15,
+                color: record.bestTimeSecs != null ? cs.primary : textColor,
                 fontWeight: record.bestTimeSecs != null
                     ? FontWeight.w600
                     : FontWeight.w400,

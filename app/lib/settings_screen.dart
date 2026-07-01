@@ -1,12 +1,19 @@
 import 'package:flutter/material.dart';
+import 'app_background.dart';
 import 'settings_repository.dart';
 
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key, this.onResetGame, this.onThemeModeChanged});
+  const SettingsScreen({
+    super.key,
+    this.onResetGame,
+    this.onThemeModeChanged,
+    this.onWallpaperChanged,
+  });
 
   // Non-null only when opened from GameScreen; drives "Reset current game" row.
   final VoidCallback? onResetGame;
   final ValueChanged<bool>? onThemeModeChanged;
+  final ValueChanged<AppWallpaper>? onWallpaperChanged;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -33,8 +40,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context: context,
       builder: (_) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Reset this puzzle?',
-            style: TextStyle(fontWeight: FontWeight.w700)),
+        title: const Text(
+          'Reset this puzzle?',
+          style: TextStyle(fontWeight: FontWeight.w700),
+        ),
         content: const Text('Your progress will be lost.'),
         actions: [
           TextButton(
@@ -44,7 +53,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           TextButton(
             onPressed: () => Navigator.of(context).pop(true),
             style: TextButton.styleFrom(
-                foregroundColor: const Color(0xFFD32F2F)),
+              foregroundColor: const Color(0xFFD32F2F),
+            ),
             child: const Text('Reset'),
           ),
         ],
@@ -81,10 +91,107 @@ class _SettingsScreenState extends State<SettingsScreen> {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
     final cs = Theme.of(context).colorScheme;
+    final list = ListView(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      children: [
+        _SectionHeader('APPEARANCE'),
+        _SwitchTile(
+          label: 'Dark Mode',
+          subtitle: 'Use a dark color theme',
+          value: s.darkMode,
+          onChanged: (v) {
+            _update(s.copyWith(darkMode: v));
+            widget.onThemeModeChanged?.call(v);
+          },
+        ),
+        const SizedBox(height: 24),
+        _SectionHeader('WALLPAPER'),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Column(
+            children: [
+              _WallpaperRow(
+                wallpapers: AppWallpaper.values.take(3).toList(),
+                current: AppWallpaper.fromStorageKey(s.wallpaper),
+                onSelect: (w) {
+                  _update(s.copyWith(wallpaper: w.storageKey));
+                  widget.onWallpaperChanged?.call(w);
+                },
+              ),
+              const SizedBox(height: 12),
+              _WallpaperRow(
+                wallpapers: AppWallpaper.values.skip(3).toList(),
+                current: AppWallpaper.fromStorageKey(s.wallpaper),
+                onSelect: (w) {
+                  _update(s.copyWith(wallpaper: w.storageKey));
+                  widget.onWallpaperChanged?.call(w);
+                },
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 24),
+        _SectionHeader('GAMEPLAY'),
+        _SwitchTile(
+          label: 'Error highlighting',
+          subtitle: 'Show conflicting digits in red',
+          value: s.showErrors,
+          onChanged: (v) => _update(s.copyWith(showErrors: v)),
+        ),
+        _Divider(),
+        _SwitchTile(
+          label: 'Timer',
+          subtitle: 'Show elapsed time during play',
+          value: s.timerVisible,
+          onChanged: (v) => _update(s.copyWith(timerVisible: v)),
+        ),
+        _Divider(),
+        _SwitchTile(
+          label: 'Same-number highlighting',
+          subtitle: 'Tint matching digits when a cell is selected',
+          value: s.sameNumberHighlight,
+          onChanged: (v) => _update(s.copyWith(sameNumberHighlight: v)),
+        ),
+        _Divider(),
+        _SwitchTile(
+          label: 'Sound & vibration',
+          subtitle: 'Haptic feedback on digit entry and win',
+          value: s.soundEnabled,
+          onChanged: (v) => _update(s.copyWith(soundEnabled: v)),
+        ),
+        if (widget.onResetGame != null) ...[
+          const SizedBox(height: 24),
+          _SectionHeader('CURRENT GAME'),
+          _ActionTile(
+            label: 'Reset current game',
+            labelColor: const Color(0xFFD32F2F),
+            onTap: _confirmReset,
+          ),
+        ],
+        const SizedBox(height: 24),
+        _SectionHeader('ACCOUNT'),
+        _ActionTile(
+          label: 'Remove Ads',
+          onTap: () => _stubDialog(
+            'Remove Ads',
+            'In-app purchase coming in a future update.',
+          ),
+        ),
+        _Divider(),
+        _ActionTile(
+          label: 'Restore Purchases',
+          onTap: () =>
+              _stubDialog('Restore Purchases', 'No purchases to restore yet.'),
+        ),
+        const SizedBox(height: 32),
+      ],
+    );
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        backgroundColor: Colors.transparent,
         elevation: 0,
+        scrolledUnderElevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
           color: cs.onSurface,
@@ -100,72 +207,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         centerTitle: true,
       ),
-      body: ListView(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        children: [
-          _SectionHeader('APPEARANCE'),
-          _SwitchTile(
-            label: 'Dark Mode',
-            subtitle: 'Use a dark color theme',
-            value: s.darkMode,
-            onChanged: (v) {
-              _update(s.copyWith(darkMode: v));
-              widget.onThemeModeChanged?.call(v);
-            },
+      body: AppBackground(
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.only(top: kToolbarHeight),
+            child: list,
           ),
-          const SizedBox(height: 24),
-          _SectionHeader('GAMEPLAY'),
-          _SwitchTile(
-            label: 'Error highlighting',
-            subtitle: 'Show conflicting digits in red',
-            value: s.showErrors,
-            onChanged: (v) => _update(s.copyWith(showErrors: v)),
-          ),
-          _Divider(),
-          _SwitchTile(
-            label: 'Timer',
-            subtitle: 'Show elapsed time during play',
-            value: s.timerVisible,
-            onChanged: (v) => _update(s.copyWith(timerVisible: v)),
-          ),
-          _Divider(),
-          _SwitchTile(
-            label: 'Same-number highlighting',
-            subtitle: 'Tint matching digits when a cell is selected',
-            value: s.sameNumberHighlight,
-            onChanged: (v) => _update(s.copyWith(sameNumberHighlight: v)),
-          ),
-          _Divider(),
-          _SwitchTile(
-            label: 'Sound & vibration',
-            subtitle: 'Haptic feedback on digit entry and win',
-            value: s.soundEnabled,
-            onChanged: (v) => _update(s.copyWith(soundEnabled: v)),
-          ),
-          if (widget.onResetGame != null) ...[
-            const SizedBox(height: 24),
-            _SectionHeader('CURRENT GAME'),
-            _ActionTile(
-              label: 'Reset current game',
-              labelColor: const Color(0xFFD32F2F),
-              onTap: _confirmReset,
-            ),
-          ],
-          const SizedBox(height: 24),
-          _SectionHeader('ACCOUNT'),
-          _ActionTile(
-            label: 'Remove Ads',
-            onTap: () => _stubDialog(
-                'Remove Ads', 'In-app purchase coming in a future update.'),
-          ),
-          _Divider(),
-          _ActionTile(
-            label: 'Restore Purchases',
-            onTap: () => _stubDialog(
-                'Restore Purchases', 'No purchases to restore yet.'),
-          ),
-          const SizedBox(height: 32),
-        ],
+        ),
       ),
     );
   }
@@ -183,7 +231,7 @@ class _SectionHeader extends StatelessWidget {
       child: Text(
         title,
         style: TextStyle(
-          fontSize: 12,
+          fontSize: 14,
           fontWeight: FontWeight.w700,
           color: cs.onSurfaceVariant,
           letterSpacing: 1,
@@ -220,7 +268,7 @@ class _SwitchTile extends StatelessWidget {
                 Text(
                   label,
                   style: TextStyle(
-                    fontSize: 15,
+                    fontSize: 18,
                     fontWeight: FontWeight.w500,
                     color: cs.onSurface,
                   ),
@@ -231,7 +279,7 @@ class _SwitchTile extends StatelessWidget {
                     child: Text(
                       subtitle!,
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: 14,
                         color: cs.onSurfaceVariant,
                       ),
                     ),
@@ -274,17 +322,119 @@ class _ActionTile extends StatelessWidget {
               child: Text(
                 label,
                 style: TextStyle(
-                  fontSize: 15,
+                  fontSize: 18,
                   fontWeight: FontWeight.w500,
                   color: labelColor ?? cs.onSurface,
                 ),
               ),
             ),
             if (labelColor == null)
-              Icon(Icons.chevron_right_rounded,
-                  color: cs.outline, size: 20),
+              Icon(Icons.chevron_right_rounded, color: cs.outline, size: 20),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _WallpaperRow extends StatelessWidget {
+  const _WallpaperRow({
+    required this.wallpapers,
+    required this.current,
+    required this.onSelect,
+  });
+
+  final List<AppWallpaper> wallpapers;
+  final AppWallpaper current;
+  final ValueChanged<AppWallpaper> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        for (final w in wallpapers) ...[
+          Expanded(
+            child: _WallpaperThumbnail(
+              wallpaper: w,
+              selected: current == w,
+              onTap: () => onSelect(w),
+            ),
+          ),
+          if (w != wallpapers.last) const SizedBox(width: 12),
+        ],
+      ],
+    );
+  }
+}
+
+class _WallpaperThumbnail extends StatelessWidget {
+  const _WallpaperThumbnail({
+    required this.wallpaper,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final AppWallpaper wallpaper;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final asset = wallpaper.assetPath;
+    return GestureDetector(
+      onTap: onTap,
+      child: Column(
+        children: [
+          AspectRatio(
+            aspectRatio: 1,
+            child: Container(
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: cs.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: selected ? cs.primary : cs.outline,
+                  width: selected ? 3 : 1.5,
+                ),
+              ),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  asset != null
+                      ? Image.asset(asset, fit: BoxFit.cover)
+                      : Icon(
+                          Icons.not_interested_rounded,
+                          color: cs.onSurfaceVariant,
+                        ),
+                  if (selected)
+                    Container(
+                      alignment: Alignment.topRight,
+                      padding: const EdgeInsets.all(4),
+                      child: CircleAvatar(
+                        radius: 10,
+                        backgroundColor: cs.primary,
+                        child: Icon(
+                          Icons.check_rounded,
+                          size: 14,
+                          color: cs.onPrimary,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            wallpaper.displayName,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+              color: cs.onSurfaceVariant,
+            ),
+          ),
+        ],
       ),
     );
   }
