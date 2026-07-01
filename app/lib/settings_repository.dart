@@ -7,6 +7,7 @@ class SettingsData {
     this.sameNumberHighlight = true,
     this.soundEnabled = true,
     this.darkMode = false,
+    this.wallpaper = 'none',
   });
 
   final bool showErrors;
@@ -14,6 +15,7 @@ class SettingsData {
   final bool sameNumberHighlight;
   final bool soundEnabled;
   final bool darkMode;
+  final String wallpaper;
 
   SettingsData copyWith({
     bool? showErrors,
@@ -21,14 +23,15 @@ class SettingsData {
     bool? sameNumberHighlight,
     bool? soundEnabled,
     bool? darkMode,
-  }) =>
-      SettingsData(
-        showErrors: showErrors ?? this.showErrors,
-        timerVisible: timerVisible ?? this.timerVisible,
-        sameNumberHighlight: sameNumberHighlight ?? this.sameNumberHighlight,
-        soundEnabled: soundEnabled ?? this.soundEnabled,
-        darkMode: darkMode ?? this.darkMode,
-      );
+    String? wallpaper,
+  }) => SettingsData(
+    showErrors: showErrors ?? this.showErrors,
+    timerVisible: timerVisible ?? this.timerVisible,
+    sameNumberHighlight: sameNumberHighlight ?? this.sameNumberHighlight,
+    soundEnabled: soundEnabled ?? this.soundEnabled,
+    darkMode: darkMode ?? this.darkMode,
+    wallpaper: wallpaper ?? this.wallpaper,
+  );
 }
 
 class SettingsRepository {
@@ -37,6 +40,7 @@ class SettingsRepository {
   static const _keySameNumberHighlight = 'sudoku_setting_same_number_highlight';
   static const _keySoundEnabled = 'sudoku_setting_sound_enabled';
   static const _keyDarkMode = 'sudoku_setting_dark_mode';
+  static const _keyWallpaper = 'sudoku_setting_wallpaper';
 
   Future<SettingsData> load() async {
     final prefs = await SharedPreferences.getInstance();
@@ -46,6 +50,7 @@ class SettingsRepository {
       sameNumberHighlight: prefs.getBool(_keySameNumberHighlight) ?? true,
       soundEnabled: prefs.getBool(_keySoundEnabled) ?? true,
       darkMode: prefs.getBool(_keyDarkMode) ?? false,
+      wallpaper: prefs.getString(_keyWallpaper) ?? 'none',
     );
   }
 
@@ -56,5 +61,6 @@ class SettingsRepository {
     await prefs.setBool(_keySameNumberHighlight, data.sameNumberHighlight);
     await prefs.setBool(_keySoundEnabled, data.soundEnabled);
     await prefs.setBool(_keyDarkMode, data.darkMode);
+    await prefs.setString(_keyWallpaper, data.wallpaper);
   }
 }
