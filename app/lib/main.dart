@@ -306,7 +306,6 @@ class _GameScreenState extends State<GameScreen>
       if (_solution.valueAt(r, c) != digit) _mistakeCount++;
       _boardVersion++;
     });
-    _saveGame();
     if (_soundEnabled) HapticFeedback.lightImpact();
     if (!_puzzle.isValidPlacement(r, c, digit)) {
       _shakingCell = (r, c);
@@ -314,6 +313,7 @@ class _GameScreenState extends State<GameScreen>
     }
     _checkLoss();
     _checkWin();
+    _saveGame();
   }
 
   void _onErase() {
@@ -569,8 +569,8 @@ class _GameScreenState extends State<GameScreen>
       _selected = (r, c);
       _boardVersion++;
     });
-    _saveGame();
     _checkWin();
+    _saveGame();
   }
 
   Future<void> _openSettings() async {
