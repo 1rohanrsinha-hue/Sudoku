@@ -161,6 +161,22 @@ history folded in). Latest: `faa8458` (dark mode complete, slice 6/6).
 
 ---
 
+## Post-launch code-health TODO
+
+These came out of a full deep-dive code review (engine + app layer) done this session. The codebase was found to be in good shape overall. Of everything surfaced, only two items had real-world failure modes and were fixed immediately, in commit `bd60304`; everything else below is deliberately deferred to post-launch. (Distinct from "Known deviations" above: those are intentional product/difficulty decisions; this section is code-quality findings.)
+
+**Fixed this session (commit `bd60304`):**
+- **Generation RNG:** replaced per-call `Random()` with a single reused `_rng` field. The 6×6 path was creating a fresh time-seeded `Random()` per generate, so two 6×6 games started in the same millisecond could produce identical puzzles. Both grid-size paths now share the field.
+- **Dialog button contrast:** completion + game-over "New Game" buttons now use `cs.onPrimary` instead of hardcoded `Colors.white`, for correct contrast in dark mode.
+
+**Deferred to post-launch:**
+- **Board bounds checking:** `Board._index(row, col)` has no row/col range assert — only `setValue` asserts the value. An out-of-range row/col would either throw `RangeError` or silently read/write the wrong cell. No current caller passes bad coordinates, so it's latent. Cheap hardening: add `assert(row/col in [0, size))` to `_index`. Fold in opportunistically.
+- **Peer-list allocation:** `Board.peersOf` allocates a new `Set` on every call; `isSolved` and the solver call it heavily. Fine at play-time (81 cells, win-check only), but it's the hot path during generation's 50-attempt loop. If generation is ever profiled (ties to the 9×9 Medium hit-rate item under Known deviations), caching peer lists per `GridConfig` — they're static per geometry — is the highest-leverage optimization. Do not touch pre-launch.
+- **Solver reentrancy:** `Solver.countSolutions` uses instance-level mutable state (`_solutions`, `_solutionLimit`), so a `Solver` instance is not reentrant. Safe today (the generator uses its own solver serially, one call completing before the next), but shared/re-entrant/async use would corrupt silently. Either make `_count` pass counts via recursion params, or document the non-reentrancy. Low priority.
+- **main.dart size / state management:** the whole game screen is a single ~1780-line `_GameScreenState` holding many bool flags with manual reset paths. It's cohesive and works, but it's the main architectural debt: every new terminal-state flag must be added to every guard AND to `_onResetGame` (the discipline that added `_failed` correctly this session). Post-launch, the natural refactor is extracting game state into a controller/`ChangeNotifier`, leaving the widget as pure render. Part-2-scale; do NOT attempt under the launch deadline.
+
+---
+
 ## Platform & technical baseline
 
 | Item | Requirement |
