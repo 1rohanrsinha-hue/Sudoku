@@ -88,6 +88,7 @@ class _GameScreenState extends State<GameScreen>
   bool _soundEnabled = true;
   late Difficulty _difficulty;
   int _boardVersion = 0;
+  final Random _rng = Random();
   int _mistakeCount = 0;
   int _hintsRemaining = 3;
   Duration _elapsedAtRestore = Duration.zero;
@@ -362,16 +363,15 @@ class _GameScreenState extends State<GameScreen>
       // 6×6: single-pass, clue-count band — no grade-match loop needed.
       return Generator().generate(config,
           targetClues: _targetCluesFor(config, target, 0),
-          seed: Random().nextInt(0xFFFFFF));
+          seed: _rng.nextInt(0xFFFFFF));
     }
-    final rng = Random();
     GeneratedPuzzle? bestSoFar;
     Difficulty? bestGraded;
     int bestDistance = 999;
     for (var i = 0; i < _maxAttempts; i++) {
       final clueHint = _targetCluesFor(config, target, i);
       final result = Generator().generate(config,
-          targetClues: clueHint, seed: rng.nextInt(0xFFFFFF));
+          targetClues: clueHint, seed: _rng.nextInt(0xFFFFFF));
       final graded = DifficultyGrader().grade(result.puzzle, result.solution);
       if (graded == target) return result;
       final dist = (graded.index - target.index).abs();
@@ -452,7 +452,7 @@ class _GameScreenState extends State<GameScreen>
                 Navigator.of(context).popUntil((route) => route.isFirst),
             style: ElevatedButton.styleFrom(
               backgroundColor: cs.primary,
-              foregroundColor: Colors.white,
+              foregroundColor: cs.onPrimary,
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(8)),
             ),
@@ -503,7 +503,7 @@ class _GameScreenState extends State<GameScreen>
                 Navigator.of(context).popUntil((route) => route.isFirst),
             style: ElevatedButton.styleFrom(
               backgroundColor: cs.primary,
-              foregroundColor: Colors.white,
+              foregroundColor: cs.onPrimary,
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(8)),
             ),
