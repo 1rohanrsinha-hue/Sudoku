@@ -89,7 +89,7 @@ class _GameScreenState extends State<GameScreen>
   late Difficulty _difficulty;
   int _boardVersion = 0;
   int _mistakeCount = 0;
-  int _hintCount = 0;
+  int _hintsRemaining = 3;
   Duration _elapsedAtRestore = Duration.zero;
 
   late Stopwatch _stopwatch;
@@ -194,7 +194,9 @@ class _GameScreenState extends State<GameScreen>
     _redoStack.addAll(snap.redo.map(
         (s) => _GameSnapshot(s.toBoard(_config), s.toNotes(size))));
     _mistakeCount     = snap.mistakeCount;
-    _hintCount        = snap.hintCount;
+    // TODO(Phase H): rename persisted key hintCount -> hintsRemaining (schema v3).
+    // Field is _hintsRemaining but still hydrates from the old key.
+    _hintsRemaining   = snap.hintCount;
     _hintUsed         = snap.hintUsed;
     _gameStarted      = snap.gameStarted;
     _elapsedAtRestore = Duration(milliseconds: snap.elapsedMs);
@@ -532,6 +534,7 @@ class _GameScreenState extends State<GameScreen>
   }
 
   void _onHint() {
+    if (_hintsRemaining <= 0) return;
     // Prefer the selected cell if it's a non-given empty cell.
     int? tr, tc;
     if (_selected != null) {
@@ -561,7 +564,7 @@ class _GameScreenState extends State<GameScreen>
       _puzzle.setValue(r, c, _solution.valueAt(r, c));
       _notes[r][c].clear();
       _hintUsed = true;
-      _hintCount++;
+      _hintsRemaining--;
       _selected = (r, c);
       _boardVersion++;
     });
@@ -617,7 +620,7 @@ class _GameScreenState extends State<GameScreen>
       _undoStack.clear();
       _redoStack.clear();
       _hintUsed = false;
-      _hintCount = 0;
+      _hintsRemaining = 3;
       _mistakeCount = 0;
       _gameStarted = false;
       _completed = false;
@@ -654,7 +657,7 @@ class _GameScreenState extends State<GameScreen>
           .toList(),
       elapsedMs: (_stopwatch.elapsed + _elapsedAtRestore).inMilliseconds,
       mistakeCount: _mistakeCount,
-      hintCount: _hintCount,
+      hintCount: _hintsRemaining,
       hintUsed: _hintUsed,
       gameStarted: _gameStarted,
       targetDifficulty: widget.targetDifficulty.name,
@@ -796,7 +799,7 @@ class _GameScreenState extends State<GameScreen>
                         Expanded(
                           child: _StatItem(
                             label: 'Hints',
-                            value: '$_hintCount',
+                            value: '$_hintsRemaining/3',
                             align: TextAlign.right,
                           ),
                         ),
@@ -877,7 +880,9 @@ class _GameScreenState extends State<GameScreen>
                     icon: Icons.lightbulb_outline,
                     label: 'Hint',
                     onTap:
-                        (_paused || _failed || !_hasEmptyCell) ? null : _onHint,
+                        (_paused || _failed || _hintsRemaining <= 0 || !_hasEmptyCell)
+                            ? null
+                            : _onHint,
                   ),
                   _NotesToggle(
                     active: _notesMode,
