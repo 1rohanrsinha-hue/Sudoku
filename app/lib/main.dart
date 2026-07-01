@@ -405,6 +405,7 @@ class _GameScreenState extends State<GameScreen>
   }
 
   void _showCompletionDialog() {
+    final cs = Theme.of(context).colorScheme;
     showDialog<void>(
       context: context,
       barrierDismissible: false,
@@ -420,22 +421,22 @@ class _GameScreenState extends State<GameScreen>
           children: [
             Text(
               '$_difficultyLabel · ${_config.size}×${_config.size}',
-              style: const TextStyle(fontSize: 15, color: Color(0xFF555E70)),
+              style: TextStyle(fontSize: 15, color: cs.onSurfaceVariant),
             ),
             const SizedBox(height: 16),
             Text(
               _elapsedDisplay,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 40,
                 fontWeight: FontWeight.w700,
                 letterSpacing: 3,
-                color: Color(0xFF1A6FC4),
+                color: cs.primary,
               ),
             ),
             const SizedBox(height: 8),
-            const Text(
+            Text(
               'Great work!',
-              style: TextStyle(fontSize: 14, color: Color(0xFF555E70)),
+              style: TextStyle(fontSize: 14, color: cs.onSurfaceVariant),
             ),
           ],
         ),
@@ -445,7 +446,7 @@ class _GameScreenState extends State<GameScreen>
             onPressed: () =>
                 Navigator.of(context).popUntil((route) => route.isFirst),
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF1A6FC4),
+              backgroundColor: cs.primary,
               foregroundColor: Colors.white,
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(8)),
@@ -636,8 +637,8 @@ class _GameScreenState extends State<GameScreen>
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      backgroundColor: Colors.white,
       body: SafeArea(
         child: Column(
           children: [
@@ -653,7 +654,7 @@ class _GameScreenState extends State<GameScreen>
                             ? const SizedBox.shrink()
                             : IconButton(
                                 icon: const Icon(Icons.close_rounded),
-                                color: const Color(0xFF555E70),
+                                color: cs.onSurfaceVariant,
                                 iconSize: 22,
                                 padding: EdgeInsets.zero,
                                 constraints: const BoxConstraints(
@@ -665,11 +666,11 @@ class _GameScreenState extends State<GameScreen>
                         child: _timerVisible
                             ? Text(
                                 _elapsedDisplay,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 22,
                                   fontWeight: FontWeight.w600,
                                   letterSpacing: 2,
-                                  color: Color(0xFF1A1A2E),
+                                  color: cs.onSurface,
                                 ),
                               )
                             : const SizedBox.shrink(),
@@ -683,7 +684,7 @@ class _GameScreenState extends State<GameScreen>
                                 children: [
                                   IconButton(
                                     icon: const Icon(Icons.settings_outlined),
-                                    color: const Color(0xFF555E70),
+                                    color: cs.onSurfaceVariant,
                                     iconSize: 22,
                                     padding: EdgeInsets.zero,
                                     constraints: const BoxConstraints(
@@ -695,7 +696,7 @@ class _GameScreenState extends State<GameScreen>
                                       _paused
                                           ? Icons.play_arrow_rounded
                                           : Icons.pause_rounded,
-                                      color: const Color(0xFF555E70),
+                                      color: cs.onSurfaceVariant,
                                     ),
                                     iconSize: 24,
                                     padding: EdgeInsets.zero,
@@ -766,23 +767,23 @@ class _GameScreenState extends State<GameScreen>
                           GestureDetector(
                             onTap: _onResume,
                             child: Container(
-                              color: Colors.white,
+                              color: Theme.of(context).scaffoldBackgroundColor,
                               alignment: Alignment.center,
-                              child: const Column(
+                              child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Icon(
                                     Icons.play_circle_outline_rounded,
                                     size: 56,
-                                    color: Color(0xFF1A6FC4),
+                                    color: cs.primary,
                                   ),
-                                  SizedBox(height: 12),
+                                  const SizedBox(height: 12),
                                   Text(
                                     'Tap to resume',
                                     style: TextStyle(
                                       fontSize: 18,
                                       fontWeight: FontWeight.w600,
-                                      color: Color(0xFF555E70),
+                                      color: cs.onSurfaceVariant,
                                     ),
                                   ),
                                 ],
@@ -1178,14 +1179,15 @@ class _StatItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     if (label == null) {
       return Text(
         value,
         textAlign: align,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 13,
           fontWeight: FontWeight.w600,
-          color: Color(0xFF1A1A2E),
+          color: cs.onSurface,
         ),
       );
     }
@@ -1194,18 +1196,18 @@ class _StatItem extends StatelessWidget {
         children: [
           TextSpan(
             text: '$label: ',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w400,
-              color: Color(0xFF555E70),
+              color: cs.onSurfaceVariant,
             ),
           ),
           TextSpan(
             text: value,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
-              color: Color(0xFF1A1A2E),
+              color: cs.onSurface,
             ),
           ),
         ],
@@ -1230,18 +1232,18 @@ class _ControlButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     final enabled = onTap != null;
-    final fgColor =
-        enabled ? const Color(0xFF555E70) : const Color(0xFFBBC4D4);
+    final fgColor = enabled ? cs.onSurfaceVariant : cs.outline;
     return GestureDetector(
       onTap: onTap,
       child: Container(
         height: 40,
         padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(
-          color: const Color(0xFFF0F4FF),
+          color: cs.surface,
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: const Color(0xFFBBC4D4), width: 1.5),
+          border: Border.all(color: cs.outline, width: 1.5),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -1273,8 +1275,8 @@ class _NotesToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final iconLabelColor =
-        active ? Colors.white : const Color(0xFF555E70);
+    final cs = Theme.of(context).colorScheme;
+    final iconLabelColor = active ? Colors.white : cs.onSurfaceVariant;
     return GestureDetector(
       onTap: onToggle,
       child: AnimatedContainer(
@@ -1282,11 +1284,11 @@ class _NotesToggle extends StatelessWidget {
         height: 40,
         padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(
-          color: active ? const Color(0xFF1A6FC4) : const Color(0xFFF0F4FF),
+          color: active ? cs.primary : cs.surface,
           borderRadius: BorderRadius.circular(8),
           border: active
               ? null
-              : Border.all(color: const Color(0xFFBBC4D4), width: 1.5),
+              : Border.all(color: cs.outline, width: 1.5),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -1354,24 +1356,25 @@ class _PadButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return GestureDetector(
       onTap: onTap,
       child: Container(
         decoration: BoxDecoration(
-          color: const Color(0xFFF0F4FF),
+          color: cs.surface,
           borderRadius: BorderRadius.circular(8),
         ),
         alignment: Alignment.center,
         child: label != null
             ? Text(
                 label!,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.w600,
-                  color: Color(0xFF1A1A2E),
+                  color: cs.onSurface,
                 ),
               )
-            : Icon(icon, size: 22, color: const Color(0xFF1A1A2E)),
+            : Icon(icon, size: 22, color: cs.onSurface),
       ),
     );
   }
@@ -1467,8 +1470,8 @@ class _SelectionScreenState extends State<SelectionScreen> {
   @override
   Widget build(BuildContext context) {
     final snap = _savedGame;
+    final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      backgroundColor: Colors.white,
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -1479,7 +1482,7 @@ class _SelectionScreenState extends State<SelectionScreen> {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -1488,20 +1491,20 @@ class _SelectionScreenState extends State<SelectionScreen> {
                           style: TextStyle(
                             fontSize: 32,
                             fontWeight: FontWeight.w800,
-                            color: Color(0xFF1A1A2E),
+                            color: cs.onSurface,
                           ),
                         ),
-                        SizedBox(height: 4),
+                        const SizedBox(height: 4),
                         Text(
                           'Choose your puzzle',
-                          style: TextStyle(fontSize: 15, color: Color(0xFF555E70)),
+                          style: TextStyle(fontSize: 15, color: cs.onSurfaceVariant),
                         ),
                       ],
                     ),
                   ),
                   IconButton(
                     icon: const Icon(Icons.settings_outlined),
-                    color: const Color(0xFF555E70),
+                    color: cs.onSurfaceVariant,
                     tooltip: 'Settings',
                     onPressed: () => Navigator.push(
                       context,
@@ -1511,7 +1514,7 @@ class _SelectionScreenState extends State<SelectionScreen> {
                   ),
                   IconButton(
                     icon: const Icon(Icons.bar_chart_rounded),
-                    color: const Color(0xFF555E70),
+                    color: cs.onSurfaceVariant,
                     tooltip: 'Statistics',
                     onPressed: () => Navigator.push(
                       context,
@@ -1522,12 +1525,12 @@ class _SelectionScreenState extends State<SelectionScreen> {
                 ],
               ),
               const SizedBox(height: 36),
-              const Text(
+              Text(
                 'GRID SIZE',
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xFF555E70),
+                  color: cs.onSurfaceVariant,
                   letterSpacing: 1,
                 ),
               ),
@@ -1552,12 +1555,12 @@ class _SelectionScreenState extends State<SelectionScreen> {
                 ],
               ),
               const SizedBox(height: 36),
-              const Text(
+              Text(
                 'DIFFICULTY',
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xFF555E70),
+                  color: cs.onSurfaceVariant,
                   letterSpacing: 1,
                 ),
               ),
@@ -1582,8 +1585,7 @@ class _SelectionScreenState extends State<SelectionScreen> {
                   child: OutlinedButton(
                     onPressed: _onResume,
                     style: OutlinedButton.styleFrom(
-                      side: const BorderSide(
-                          color: Color(0xFF1A6FC4), width: 2),
+                      side: BorderSide(color: cs.primary, width: 2),
                       shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12)),
                     ),
@@ -1591,10 +1593,10 @@ class _SelectionScreenState extends State<SelectionScreen> {
                       'Resume · ${snap.gridSize}×${snap.gridSize} '
                       '${snap.gradedDifficulty[0].toUpperCase()}'
                       '${snap.gradedDifficulty.substring(1)}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w600,
-                        color: Color(0xFF1A6FC4),
+                        color: cs.primary,
                       ),
                     ),
                   ),
@@ -1607,7 +1609,7 @@ class _SelectionScreenState extends State<SelectionScreen> {
                 child: ElevatedButton(
                   onPressed: _onPlay,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF1A6FC4),
+                    backgroundColor: cs.primary,
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12)),
@@ -1639,17 +1641,18 @@ class _SizeOption extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),
         height: 64,
         decoration: BoxDecoration(
-          color: selected ? const Color(0xFF1A6FC4) : const Color(0xFFF0F4FF),
+          color: selected ? cs.primary : cs.surface,
           borderRadius: BorderRadius.circular(12),
           border: selected
               ? null
-              : Border.all(color: const Color(0xFFBBC4D4), width: 1.5),
+              : Border.all(color: cs.outline, width: 1.5),
         ),
         alignment: Alignment.center,
         child: Text(
@@ -1657,7 +1660,7 @@ class _SizeOption extends StatelessWidget {
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w700,
-            color: selected ? Colors.white : const Color(0xFF555E70),
+            color: selected ? Colors.white : cs.onSurfaceVariant,
           ),
         ),
       ),
@@ -1678,6 +1681,7 @@ class _DifficultyChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     final label =
         difficulty.name[0].toUpperCase() + difficulty.name.substring(1);
     return GestureDetector(
@@ -1686,18 +1690,18 @@ class _DifficultyChip extends StatelessWidget {
         duration: const Duration(milliseconds: 150),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         decoration: BoxDecoration(
-          color: selected ? const Color(0xFF1A6FC4) : const Color(0xFFF0F4FF),
+          color: selected ? cs.primary : cs.surface,
           borderRadius: BorderRadius.circular(20),
           border: selected
               ? null
-              : Border.all(color: const Color(0xFFBBC4D4), width: 1.5),
+              : Border.all(color: cs.outline, width: 1.5),
         ),
         child: Text(
           label,
           style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w600,
-            color: selected ? Colors.white : const Color(0xFF555E70),
+            color: selected ? Colors.white : cs.onSurfaceVariant,
           ),
         ),
       ),
