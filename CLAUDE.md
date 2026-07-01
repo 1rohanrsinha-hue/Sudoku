@@ -41,7 +41,7 @@ The Flutter app is scaffolded in `app/` with the engine wired as a path dependen
 simulator (iPhone 17 Pro Max, iOS 26.2).
 
 **Repo:** single mono-repo at `sudoku-app/` (engine's separate `.git` was removed;
-history folded in). Latest: `bacac7c` (Phase G cleanup).
+history folded in). Latest: `faa8458` (dark mode complete, slice 6/6).
 
 ### Phase B progress (interactive gameplay) — COMPLETE
 - ✅ **Step 1** — Cell selection + row/column/box zone highlighting
@@ -68,8 +68,8 @@ history folded in). Latest: `bacac7c` (Phase G cleanup).
 - ✅ `_gameStarted` bool added to `_GameScreenState`; `_checkWin` stubs wired to live stats calls.
 
 ### Phase F progress (settings & in-game exit) — COMPLETE
-- ✅ `SettingsData` + `SettingsRepository` (`app/lib/settings_repository.dart`): four toggles persisted via `shared_preferences` — error highlighting, timer visibility, same-number highlighting, sound & vibration (haptic). Stable keys `sudoku_setting_*`; all default `true`.
-- ✅ `SettingsScreen` (`app/lib/settings_screen.dart`): GAMEPLAY section (four Switch tiles, writes on every toggle), CURRENT GAME section (reset current game, shown only from `GameScreen` via `onResetGame` callback), ACCOUNT section (Remove Ads + Restore Purchases stub access points).
+- ✅ `SettingsData` + `SettingsRepository` (`app/lib/settings_repository.dart`): five toggles persisted via `shared_preferences` — error highlighting, timer visibility, same-number highlighting, sound & vibration (haptic), dark mode. Stable keys `sudoku_setting_*`; error/timer/same-number/sound default `true`, `darkMode` defaults `false`.
+- ✅ `SettingsScreen` (`app/lib/settings_screen.dart`): APPEARANCE section (Dark Mode toggle, at top), GAMEPLAY section (four Switch tiles, writes on every toggle), CURRENT GAME section (reset current game, shown only from `GameScreen` via `onResetGame` callback), ACCOUNT section (Remove Ads + Restore Purchases stub access points).
 - ✅ In-game exit button (`Icons.close_rounded`) in `GameScreen` header: no dialog if `!_gameStarted`; "Abandon this game?" confirm dialog if game started. No stats side-effects — started-but-not-completed asymmetry handles success % correctly.
 - ✅ Reset current game: cancels ticker → null-guards → resets stopwatch → starts fresh ticker → clears board/notes/stacks/flags including `_gameStarted`. Safe through both running and paused states.
 - ✅ `_showErrors` wired rendering-only: `SudokuGrid` → `_GridPainter._drawValue` (`conflict = showErrors && !given && !puzzle.isValidPlacement(...)`); `isSolved`, `isValidPlacement` for logic, and win detection untouched.
@@ -124,6 +124,7 @@ history folded in). Latest: `bacac7c` (Phase G cleanup).
 - **New-game flow (D-4):** `SelectionScreen` is the root route (`SudokuApp.home`). It pushes `GameScreen` via `Navigator.push` with `config` (`GridConfig.classic9()` or `GridConfig.six()`) and `targetDifficulty`. `_generateForDifficulty` branches on grid size: **9×9** runs a 50-attempt grade-match loop; each attempt uses `_targetCluesFor(config, target, i)` which sweeps clue targets down per 10 attempts (Easy 40→32, Medium 34→26, –2/step); on cap exhaustion returns `bestSoFar` (closest tier by `Difficulty.index` distance, tie-broken toward the easier/lower side); `_difficulty` is set from `DifficultyGrader().grade(...)` on the returned puzzle. **6×6** takes an early-return single pass — one `Generator().generate()` call targeting the fixed band top for the requested tier; `_difficulty` is set from `widget.targetDifficulty` directly (see Known deviations). "New Game" in the completion dialog calls `Navigator.popUntil(route.isFirst)`, returning to `SelectionScreen`; the new `GameScreen` push creates a fresh `_GameScreenState`, so all per-game fields reinitialize in `initState` with no manual reset.
 - **Stats persistence (E):** `StatsRepository` uses `shared_preferences` with stable string keys `sudoku_stats_{gridSize}_{difficulty.name}` (e.g. `sudoku_stats_9_medium`). Each value is a compact JSON blob `{"s":started,"c":completed,"b":bestTimeSecs}` — `b` omitted when null. Stats are keyed on `_difficulty`: actual graded difficulty for 9×9, requested tier for 6×6 (technique grader only yields Beginner on 6×6 — see Known deviations). `_gameStarted` bool in `_GameScreenState` gates the first-digit-entry `recordGameStarted` call (fires once per game session, never reversed).
 - **Settings persistence (F):** `SettingsRepository` uses `shared_preferences` with stable keys `sudoku_setting_{name}` (e.g. `sudoku_setting_show_errors`). Four bool values, all default `true`. Loaded in `GameScreen.initState()` via `.then()`; reloaded after `await Navigator.push(settings)` on return. No auto-pause on settings open — timer runs during the brief settings visit (not cheating-relevant). `_showErrors` is rendering-only: gates the `conflict` local variable in `_GridPainter._drawValue` only.
+- **Dark mode (pulled from Part 2 into Part 1 — COMPLETE):** `AppTheme.light` / `AppTheme.dark` in `app/lib/app_theme.dart` — M3 `ColorScheme.fromSeed().copyWith()` for both modes; `surfaceTint: Colors.transparent` disables elevation tinting. Module-level `_themeModeNotifier` (`ValueNotifier<ThemeMode>`, private to `main.dart`) drives `MaterialApp.themeMode`; pre-loaded from `SettingsRepository` before `runApp()` so dark-mode users see no light flash. Grid painter uses `_GridColors` struct (factory constructors `.light()` / `.dark()`) chosen by `Theme.of(context).brightness`. Toggle lives in Settings > APPEARANCE; wired into `SettingsScreen` via `onThemeModeChanged: ValueChanged<bool>?` callback (notifier stays private, avoids circular import). Two-way only (Light / Dark), default Light. Persisted as `darkMode: bool` in `SettingsData` under key `sudoku_setting_dark_mode`.
 
 ---
 
@@ -133,6 +134,7 @@ history folded in). Latest: `bacac7c` (Phase G cleanup).
 - **NEVER use `dart test`** — its harness stalls between tests on this machine (stalls are not code bugs; they're the harness). `dart run` on the test file executes the suite directly and works reliably.
 - **Never background test processes and never poll output files in loops** — doing so spawned multiple stray dart VMs that pinned CPU and produced phantom "hangs." One blocking run at a time.
 - If a run appears to hang: it is almost always either (a) stray leftover dart processes — check `ps aux | grep -i dart | grep -v grep` and `pkill -9 dart` — or (b) a genuine bad-input edge case in one specific test (time the suspect call directly in isolation before assuming the infrastructure is at fault).
+- **Flutter app smoke test** (`app/test/widget_test.dart`): pumps `SudokuApp`, asserts `SelectionScreen` renders `'Play'`. Run via `flutter test test/widget_test.dart` from `app/`. Use as a quick regression gate after app-layer changes. This is separate from the engine tests above — `flutter test` works fine for Flutter widget tests; the `dart run` / no-`dart test` rule applies only to the engine package.
 
 ---
 
@@ -330,7 +332,7 @@ The app targets a **general audience** (not child-directed). This unlocks the **
 
 For reference only, so these are recognized and deferred, not started:
 - **A. Engagement/Retention:** Daily Challenge, extended stats dashboard, achievements/badges, difficulty progression/unlocks.
-- **B. Personalization:** themes/dark mode, expanded sound/haptics, auto-pencil/smart notes, customizable input layout.
+- **B. Personalization:** additional themes/UI customization, expanded sound/haptics, auto-pencil/smart notes, customizable input layout.
 - **C. Cloud:** account & cloud sync, cross-device continuity.
 - **D. Learning:** interactive tutorial, technique hints (naked single etc.), camera import/scan-and-solve.
 - **E. Competition/Social:** leaderboards, head-to-head/multiplayer, share results.
