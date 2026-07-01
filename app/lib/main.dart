@@ -151,9 +151,9 @@ class _GameScreenState extends State<GameScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if ((state == AppLifecycleState.paused ||
-            state == AppLifecycleState.inactive) &&
-        _gameStarted) {
+    if (state == AppLifecycleState.paused && _gameStarted) {
+      _onPause();
+    } else if (state == AppLifecycleState.inactive && _gameStarted) {
       _saveGame();
     }
   }
