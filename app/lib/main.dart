@@ -623,7 +623,6 @@ class _GameScreenState extends State<GameScreen>
       _hintUsed = false;
       _hintsRemaining = 3;
       _mistakeCount = 0;
-      _gameStarted = false;
       _completed = false;
       _failed = false;
       _paused = false;
