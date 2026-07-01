@@ -79,23 +79,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (s == null) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
-
+    final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      backgroundColor: Colors.white,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded,
-              color: Color(0xFF1A1A2E), size: 20),
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
+          color: cs.onSurface,
           onPressed: () => Navigator.of(context).pop(),
         ),
-        title: const Text(
+        title: Text(
           'Settings',
           style: TextStyle(
             fontSize: 20,
             fontWeight: FontWeight.w700,
-            color: Color(0xFF1A1A2E),
+            color: cs.onSurface,
           ),
         ),
         centerTitle: true,
@@ -166,14 +165,15 @@ class _SectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
       child: Text(
         title,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 12,
           fontWeight: FontWeight.w700,
-          color: Color(0xFF555E70),
+          color: cs.onSurfaceVariant,
           letterSpacing: 1,
         ),
       ),
@@ -196,6 +196,7 @@ class _SwitchTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: Row(
@@ -206,10 +207,10 @@ class _SwitchTile extends StatelessWidget {
               children: [
                 Text(
                   label,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w500,
-                    color: Color(0xFF1A1A2E),
+                    color: cs.onSurface,
                   ),
                 ),
                 if (subtitle != null)
@@ -217,9 +218,9 @@ class _SwitchTile extends StatelessWidget {
                     padding: const EdgeInsets.only(top: 2),
                     child: Text(
                       subtitle!,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: Color(0xFF555E70),
+                        color: cs.onSurfaceVariant,
                       ),
                     ),
                   ),
@@ -229,7 +230,7 @@ class _SwitchTile extends StatelessWidget {
           Switch(
             value: value,
             onChanged: onChanged,
-            activeThumbColor: const Color(0xFF1A6FC4),
+            activeThumbColor: cs.primary,
           ),
         ],
       ),
@@ -250,6 +251,7 @@ class _ActionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return InkWell(
       onTap: onTap,
       child: Padding(
@@ -262,13 +264,13 @@ class _ActionTile extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w500,
-                  color: labelColor ?? const Color(0xFF1A1A2E),
+                  color: labelColor ?? cs.onSurface,
                 ),
               ),
             ),
             if (labelColor == null)
-              const Icon(Icons.chevron_right_rounded,
-                  color: Color(0xFFBBC4D4), size: 20),
+              Icon(Icons.chevron_right_rounded,
+                  color: cs.outline, size: 20),
           ],
         ),
       ),
@@ -279,11 +281,11 @@ class _ActionTile extends StatelessWidget {
 class _Divider extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    return const Divider(
+    return Divider(
       height: 1,
       indent: 16,
       endIndent: 16,
-      color: Color(0xFFEDF1FB),
+      color: Theme.of(context).colorScheme.surfaceContainerHigh,
     );
   }
 }

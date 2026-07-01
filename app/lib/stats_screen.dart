@@ -20,22 +20,22 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      backgroundColor: Colors.white,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded,
-              color: Color(0xFF1A1A2E), size: 20),
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
+          color: cs.onSurface,
           onPressed: () => Navigator.of(context).pop(),
         ),
-        title: const Text(
+        title: Text(
           'Statistics',
           style: TextStyle(
             fontSize: 20,
             fontWeight: FontWeight.w700,
-            color: Color(0xFF1A1A2E),
+            color: cs.onSurface,
           ),
         ),
         centerTitle: true,
@@ -100,22 +100,23 @@ class _GridSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w700,
-            color: Color(0xFF555E70),
+            color: cs.onSurfaceVariant,
             letterSpacing: 1,
           ),
         ),
         const SizedBox(height: 10),
         Container(
           decoration: BoxDecoration(
-            border: Border.all(color: const Color(0xFFD8E2F3), width: 1),
+            border: Border.all(color: cs.outline, width: 1),
             borderRadius: BorderRadius.circular(12),
           ),
           child: Column(
@@ -123,7 +124,7 @@ class _GridSection extends StatelessWidget {
               _TableHeader(),
               for (var i = 0; i < difficulties.length; i++) ...[
                 if (i > 0)
-                  const Divider(height: 1, color: Color(0xFFEDF1FB)),
+                  Divider(height: 1, color: cs.surfaceContainerHigh),
                 _TableRow(
                   difficulty: difficulties[i],
                   record: stats[(gridSize, difficulties[i])] ??
@@ -141,13 +142,14 @@ class _GridSection extends StatelessWidget {
 class _TableHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      decoration: const BoxDecoration(
-        color: Color(0xFFF0F4FF),
-        borderRadius: BorderRadius.vertical(top: Radius.circular(11)),
+      decoration: BoxDecoration(
+        color: cs.surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(11)),
       ),
-      child: const Row(
+      child: Row(
         children: [
           Expanded(
             flex: 3,
@@ -156,13 +158,13 @@ class _TableHeader extends StatelessWidget {
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
-                color: Color(0xFF555E70),
+                color: cs.onSurfaceVariant,
               ),
             ),
           ),
-          _HeaderCell('Played'),
-          _HeaderCell('Success'),
-          _HeaderCell('Best Time'),
+          const _HeaderCell('Played'),
+          const _HeaderCell('Success'),
+          const _HeaderCell('Best Time'),
         ],
       ),
     );
@@ -175,15 +177,16 @@ class _HeaderCell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return Expanded(
       flex: 2,
       child: Text(
         label,
         textAlign: TextAlign.center,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 12,
           fontWeight: FontWeight.w700,
-          color: Color(0xFF555E70),
+          color: cs.onSurfaceVariant,
         ),
       ),
     );
@@ -217,8 +220,9 @@ class _TableRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     final hasActivity = record.gamesStarted > 0;
-    final textColor = hasActivity ? const Color(0xFF1A1A2E) : const Color(0xFFBBC4D4);
+    final textColor = hasActivity ? cs.onSurface : cs.outline;
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
@@ -259,7 +263,7 @@ class _TableRow extends StatelessWidget {
               style: TextStyle(
                 fontSize: 14,
                 color: record.bestTimeSecs != null
-                    ? const Color(0xFF1A6FC4)
+                    ? cs.primary
                     : textColor,
                 fontWeight: record.bestTimeSecs != null
                     ? FontWeight.w600
