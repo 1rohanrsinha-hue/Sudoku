@@ -15,9 +15,10 @@ class DifficultyResult {
   /// has no grade-match loop.
   final int attempts;
 
-  /// True iff the grade-match loop exhausted [PuzzleService.maxAttempts]
-  /// without hitting [target] exactly and served the closest bestSoFar
-  /// candidate instead. Always false for 6×6.
+  /// True iff the grade-match loop exhausted its attempt cap (see
+  /// [PuzzleService.generateForDifficulty]) without hitting the target
+  /// difficulty exactly, and served the closest bestSoFar candidate instead.
+  /// Always false for 6×6.
   final bool fellBack;
 
   DifficultyResult(
@@ -34,6 +35,10 @@ class DifficultyResult {
 /// policy used to hit a requested [Difficulty] tier.
 class PuzzleService {
   static const maxAttempts = 50;
+  static const mediumMaxAttempts = 25; // Medium's ~18% yield ceiling means grinding to 50 just delays an inevitable easy-side fallback
+
+  int _defaultMaxAttemptsFor(Difficulty target) =>
+      target == Difficulty.medium ? mediumMaxAttempts : maxAttempts;
 
   /// Per-attempt clue-count hint for the generator, swept every 10 attempts.
   /// 9×9 hard/expert have no hint (generator minimizes as far as uniqueness
@@ -46,7 +51,7 @@ class PuzzleService {
       return switch (d) {
         Difficulty.beginner => 50,
         Difficulty.easy => 40 - step * 2, // 40→38→36→34→32
-        Difficulty.medium => 34 - step * 2, // 34→32→30→28→26
+        Difficulty.medium => (24 + step).clamp(24, 26), // 24→25→26; both directions probed (see probeMediumYield) — 24-front-load won on fallback (6% vs 12% for 26-front-load), tail was ~unchanged either way (structural, not sweep-fixable)
         Difficulty.hard => 30 - step * 2, // 30→28→26→24 per 10-attempt step
         Difficulty.expert => null,
       };
@@ -65,8 +70,9 @@ class PuzzleService {
 
   /// Generates a puzzle targeting [target] difficulty on [config].
   ///
-  /// 9×9 runs a grade-match loop (up to [maxAttempts]): each attempt grades
-  /// the generated puzzle and returns immediately on an exact match; on
+  /// 9×9 runs a grade-match loop (up to [maxAttempts], or a per-tier default
+  /// via [_defaultMaxAttemptsFor] when omitted): each attempt grades the
+  /// generated puzzle and returns immediately on an exact match; on
   /// exhaustion, serves the closest-graded attempt seen (ties broken toward
   /// the easier side).
   ///
@@ -77,7 +83,7 @@ class PuzzleService {
     GridConfig config,
     Difficulty target, {
     required Random rng,
-    int maxAttempts = PuzzleService.maxAttempts,
+    int? maxAttempts,
   }) {
     if (config.size != 9) {
       final result = Generator().generate(
@@ -88,10 +94,11 @@ class PuzzleService {
       return DifficultyResult(result.puzzle, result.solution, target, 1, false);
     }
 
+    final cap = maxAttempts ?? _defaultMaxAttemptsFor(target);
     GeneratedPuzzle? bestSoFar;
     Difficulty? bestGraded;
     int bestDistance = 999;
-    for (var i = 0; i < maxAttempts; i++) {
+    for (var i = 0; i < cap; i++) {
       final clueHint = targetCluesFor(config, target, i);
       final result = Generator().generate(
         config,
@@ -121,7 +128,7 @@ class PuzzleService {
       bestSoFar!.puzzle,
       bestSoFar.solution,
       bestGraded!,
-      maxAttempts,
+      cap,
       true,
     );
   }
