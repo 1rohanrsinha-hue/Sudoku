@@ -12,6 +12,7 @@ import 'settings_screen.dart';
 import 'game_state_repository.dart';
 import 'persisted_game_state.dart';
 import 'app_theme.dart';
+import 'puzzle_loading.dart';
 
 final _themeModeNotifier = ValueNotifier<ThemeMode>(ThemeMode.light);
 const _lightControlGray = Color(0xFFD0D0D0);
@@ -71,11 +72,17 @@ class GameScreen extends StatefulWidget {
     required this.config,
     required this.targetDifficulty,
     this.resumeFrom,
+    this.pregenerated,
   });
 
   final GridConfig config;
   final Difficulty targetDifficulty;
   final PersistedGameState? resumeFrom;
+
+  /// A puzzle already generated (typically on a background isolate — see
+  /// puzzle_loading.dart) before this screen was pushed. When present,
+  /// _initFresh uses it directly instead of generating synchronously.
+  final DifficultyResult? pregenerated;
 
   @override
   State<GameScreen> createState() => _GameScreenState();
@@ -172,11 +179,12 @@ class _GameScreenState extends State<GameScreen>
   }
 
   void _initFresh() {
-    final result = _puzzleService.generateForDifficulty(
-      widget.config,
-      widget.targetDifficulty,
-      rng: _rng,
-    );
+    final result = widget.pregenerated ??
+        _puzzleService.generateForDifficulty(
+          widget.config,
+          widget.targetDifficulty,
+          rng: _rng,
+        );
     _puzzle = result.puzzle;
     _solution = result.solution;
     _difficulty = result.actualGrade;
@@ -1666,6 +1674,15 @@ class _SelectionScreenState extends State<SelectionScreen> {
   int _gridSize = 9;
   Difficulty _difficulty = Difficulty.medium;
   PersistedGameState? _savedGame;
+  bool _starting = false;
+  final Random _seedRng = Random();
+
+  // How long a fresh generation is given to finish before the loading screen
+  // appears. Below this, Play navigates straight into GameScreen with no
+  // spinner ever shown — avoids flicker on the common (Easy/Hard-typical) fast
+  // case. Above it, we're genuinely in the Medium/Expert-tail case and the
+  // spinner is warranted.
+  static const _kLoadingThreshold = Duration(milliseconds: 350);
 
   static const _difficulties9x9 = [
     Difficulty.beginner,
@@ -1705,19 +1722,63 @@ class _SelectionScreenState extends State<SelectionScreen> {
     });
   }
 
-  void _onPlay() {
+  Future<void> _onPlay() async {
+    // Synchronous re-entrancy guard: Dart is single-threaded, so a second
+    // tap's callback cannot begin running until this one yields at its first
+    // await below — this check (plus setState below, both before that first
+    // await) is what actually prevents a double-tap firing two concurrent
+    // generations, independent of whether the button has visually
+    // re-rendered as disabled yet.
+    if (_starting) return;
     final config = _gridSize == 9 ? GridConfig.classic9() : GridConfig.six();
+    final target = _difficulty;
     unawaited(GameStateRepository().clear());
-    Navigator.push(
+
+    setState(() => _starting = true);
+    final seed = _seedRng.nextInt(0xFFFFFF);
+    final future = generatePuzzleInBackground(config, target, seed);
+
+    DifficultyResult? result;
+    try {
+      await Future.any([
+        future.then((r) => result = r),
+        Future.delayed(_kLoadingThreshold),
+      ]);
+    } catch (_) {
+      // Generation threw during the race window — fall through to the
+      // slow-path push below, which re-awaits `future` and shows the same
+      // retry UI a later failure would. One error path, not two.
+    }
+    if (!mounted) return;
+    setState(() => _starting = false);
+
+    final pregenerated = result;
+    await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) =>
-            GameScreen(config: config, targetDifficulty: _difficulty),
+        builder: (_) => pregenerated != null
+            ? GameScreen(
+                config: config,
+                targetDifficulty: target,
+                pregenerated: pregenerated,
+              )
+            : GameLoadingScreen(
+                initialFuture: future,
+                config: config,
+                targetDifficulty: target,
+                builder: (r) => GameScreen(
+                  config: config,
+                  targetDifficulty: target,
+                  pregenerated: r,
+                ),
+              ),
       ),
-    ).then((_) => _reloadSavedGame());
+    );
+    _reloadSavedGame();
   }
 
   void _onResume() {
+    if (_starting) return;
     final saved = _savedGame!;
     final config = saved.gridSize == 9
         ? GridConfig.classic9()
@@ -1870,7 +1931,7 @@ class _SelectionScreenState extends State<SelectionScreen> {
                     width: double.infinity,
                     height: 56,
                     child: OutlinedButton(
-                      onPressed: _onResume,
+                      onPressed: _starting ? null : _onResume,
                       style: OutlinedButton.styleFrom(
                         side: BorderSide(color: cs.primary, width: 2),
                         shape: RoundedRectangleBorder(
@@ -1895,7 +1956,7 @@ class _SelectionScreenState extends State<SelectionScreen> {
                   width: double.infinity,
                   height: 56,
                   child: ElevatedButton(
-                    onPressed: _onPlay,
+                    onPressed: _starting ? null : _onPlay,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: cs.primary,
                       foregroundColor: Colors.white,
