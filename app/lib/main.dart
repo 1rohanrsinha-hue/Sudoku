@@ -1744,6 +1744,7 @@ class _SelectionScreenState extends State<SelectionScreen> {
       setState(() => _starting = false);
       await _navigateToGame(context, config, target, pooled);
       _reloadSavedGame();
+      _maybeRefillPool(config, target);
       return;
     }
 
@@ -1782,6 +1783,21 @@ class _SelectionScreenState extends State<SelectionScreen> {
       );
     }
     _reloadSavedGame();
+    _maybeRefillPool(config, target);
+  }
+
+  // Fire-and-forget: tops up the slow-tier bucket after this game's own
+  // navigation has already resolved, so refill's compute() isolate runs
+  // while the player is on the freshly-loaded board — never adds latency to
+  // the read it replenishes. No in-flight guard: a rare concurrent
+  // double-fire briefly overshoots a bucket to 3, which PuzzlePool.refill's
+  // store-don't-drop design already tolerates — cheaper than adding state to
+  // guard a non-problem. Called identically from both _onPlay tails (hit and
+  // miss) so exactly one refill fires per game start, enforced by control
+  // flow (the hit branch returns early) rather than a flag.
+  void _maybeRefillPool(GridConfig config, Difficulty target) {
+    if (!PuzzlePool.isSlowTier(config, target)) return;
+    unawaited(PuzzlePool().refill(config, target));
   }
 
   // Single shared navigation tail — every path that ends in GameScreen (pool
