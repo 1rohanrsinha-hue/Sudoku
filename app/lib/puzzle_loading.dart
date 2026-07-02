@@ -49,7 +49,7 @@ class GameLoadingScreen extends StatefulWidget {
     required this.initialFuture,
     required this.config,
     required this.targetDifficulty,
-    required this.builder,
+    required this.onResult,
   });
 
   /// The already-in-flight generation Future from the caller's race — reused
@@ -58,10 +58,15 @@ class GameLoadingScreen extends StatefulWidget {
   final GridConfig config;
   final Difficulty targetDifficulty;
 
-  /// Builds the destination screen once generation succeeds. Kept as a
-  /// builder (rather than this widget constructing GameScreen directly) so
-  /// this file has no dependency on GameScreen's constructor shape.
-  final Widget Function(DifficultyResult result) builder;
+  /// Invoked once generation succeeds, with this widget's own BuildContext
+  /// (so the caller can pushReplacement against the right Navigator) and the
+  /// result. The caller owns navigation — this widget does not construct or
+  /// push GameScreen itself — so every path into GameScreen (pool hit, fast
+  /// generation, slow generation via this loading screen) funnels through
+  /// one shared navigation tail in the caller (see
+  /// SelectionScreen._navigateToGame), which is also the Phase H new-game
+  /// interstitial seam.
+  final void Function(BuildContext context, DifficultyResult result) onResult;
 
   @override
   State<GameLoadingScreen> createState() => _GameLoadingScreenState();
@@ -91,10 +96,7 @@ class _GameLoadingScreenState extends State<GameLoadingScreen> {
       // against a timer in the caller is well-defined, not a re-use bug.
       final result = await _future;
       if (!mounted) return;
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (_) => widget.builder(result)),
-      );
+      widget.onResult(context, result);
     } catch (_) {
       if (!mounted) return;
       setState(() => _failed = true);

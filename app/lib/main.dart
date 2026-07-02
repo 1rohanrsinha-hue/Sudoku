@@ -13,6 +13,8 @@ import 'game_state_repository.dart';
 import 'persisted_game_state.dart';
 import 'app_theme.dart';
 import 'puzzle_loading.dart';
+import 'puzzle_pool.dart';
+import 'difficulty_parsing.dart';
 
 final _themeModeNotifier = ValueNotifier<ThemeMode>(ThemeMode.light);
 const _lightControlGray = Color(0xFFD0D0D0);
@@ -32,14 +34,6 @@ class _GameSnapshot {
   final Board board;
   final List<List<Set<int>>> notes;
   const _GameSnapshot(this.board, this.notes);
-}
-
-Difficulty? _parseDifficulty(String name) {
-  try {
-    return Difficulty.values.firstWhere((d) => d.name == name);
-  } catch (_) {
-    return null;
-  }
 }
 
 class SudokuApp extends StatelessWidget {
@@ -203,7 +197,7 @@ class _GameScreenState extends State<GameScreen>
   }
 
   bool _restoreFromSnapshot(PersistedGameState snap) {
-    final graded = _parseDifficulty(snap.gradedDifficulty);
+    final graded = parseDifficulty(snap.gradedDifficulty);
     if (graded == null) return false;
 
     _difficulty = graded;
@@ -1735,6 +1729,24 @@ class _SelectionScreenState extends State<SelectionScreen> {
     unawaited(GameStateRepository().clear());
 
     setState(() => _starting = true);
+
+    // Pool read — slow 9×9 tiers only. A hit needs no generation future and
+    // no threshold race at all; a miss (or a non-pooled tier) falls straight
+    // through to the existing generate-and-race path below, unchanged.
+    DifficultyResult? pooled;
+    if (PuzzlePool.isSlowTier(config, target)) {
+      final entry = await PuzzlePool().take(config, target);
+      pooled = entry?.toDifficultyResult(config);
+    }
+
+    if (pooled != null) {
+      if (!mounted) return;
+      setState(() => _starting = false);
+      await _navigateToGame(context, config, target, pooled);
+      _reloadSavedGame();
+      return;
+    }
+
     final seed = _seedRng.nextInt(0xFFFFFF);
     final future = generatePuzzleInBackground(config, target, seed);
 
@@ -1752,29 +1764,48 @@ class _SelectionScreenState extends State<SelectionScreen> {
     if (!mounted) return;
     setState(() => _starting = false);
 
-    final pregenerated = result;
-    await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => pregenerated != null
-            ? GameScreen(
-                config: config,
-                targetDifficulty: target,
-                pregenerated: pregenerated,
-              )
-            : GameLoadingScreen(
-                initialFuture: future,
-                config: config,
-                targetDifficulty: target,
-                builder: (r) => GameScreen(
-                  config: config,
-                  targetDifficulty: target,
-                  pregenerated: r,
-                ),
-              ),
+    final fast = result;
+    if (fast != null) {
+      await _navigateToGame(context, config, target, fast);
+    } else {
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => GameLoadingScreen(
+            initialFuture: future,
+            config: config,
+            targetDifficulty: target,
+            onResult: (ctx, r) =>
+                _navigateToGame(ctx, config, target, r, replace: true),
+          ),
+        ),
+      );
+    }
+    _reloadSavedGame();
+  }
+
+  // Single shared navigation tail — every path that ends in GameScreen (pool
+  // hit, fast generation, slow generation via GameLoadingScreen) funnels
+  // through here. This is the Phase H new-game-interstitial seam: an ad
+  // would show here, before navigating, once that's built — one gate in one
+  // place rather than one per path. No ad code yet.
+  Future<void> _navigateToGame(
+    BuildContext context,
+    GridConfig config,
+    Difficulty target,
+    DifficultyResult result, {
+    bool replace = false,
+  }) {
+    final route = MaterialPageRoute<void>(
+      builder: (_) => GameScreen(
+        config: config,
+        targetDifficulty: target,
+        pregenerated: result,
       ),
     );
-    _reloadSavedGame();
+    return replace
+        ? Navigator.pushReplacement(context, route)
+        : Navigator.push(context, route);
   }
 
   void _onResume() {
@@ -1783,7 +1814,7 @@ class _SelectionScreenState extends State<SelectionScreen> {
     final config = saved.gridSize == 9
         ? GridConfig.classic9()
         : GridConfig.six();
-    final diff = _parseDifficulty(saved.targetDifficulty);
+    final diff = parseDifficulty(saved.targetDifficulty);
     if (diff == null) {
       unawaited(GameStateRepository().clear());
       setState(() => _savedGame = null);

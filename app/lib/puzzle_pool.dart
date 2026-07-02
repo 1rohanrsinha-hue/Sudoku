@@ -5,18 +5,7 @@ import 'package:engine/engine.dart';
 import 'package:flutter/foundation.dart' show compute;
 import 'package:shared_preferences/shared_preferences.dart';
 
-// TODO(step 2): consolidate — extract to shared public parseDifficulty
-// imported by both main.dart and puzzle_pool.dart when the pool is wired in.
-// Duplicated (not imported) from main.dart's private _parseDifficulty on
-// purpose this step: that one is file-private, and this file must stay
-// unimported by (and untouched-by-touching) main.dart until step 2.
-Difficulty? _parseDifficulty(String name) {
-  try {
-    return Difficulty.values.firstWhere((d) => d.name == name);
-  } catch (_) {
-    return null;
-  }
-}
+import 'difficulty_parsing.dart';
 
 // A single banked puzzle. Serialized form matches PersistedGameState's flat
 // row-major array idiom (see persisted_game_state.dart) — no new convention.
@@ -32,8 +21,30 @@ class PoolEntry {
   });
 
   // Typed accessor for gradedDifficulty, routed through the single shared
-  // parser above rather than each call site writing its own lookup.
-  Difficulty? get difficulty => _parseDifficulty(gradedDifficulty);
+  // parser rather than each call site writing its own lookup.
+  Difficulty? get difficulty => parseDifficulty(gradedDifficulty);
+
+  // Rebuilds a DifficultyResult (the shape the app's generation path already
+  // produces) from this entry's flat arrays, for use with GameScreen's
+  // existing `pregenerated` param — no new GameScreen entry surface needed.
+  // Null on an unparseable gradedDifficulty (corrupt data that slipped past
+  // fromJson's shape check but isn't a real Difficulty name) — the caller
+  // treats that identically to a pool miss and falls through to generation,
+  // rather than crashing Play or serving a mislabeled puzzle.
+  DifficultyResult? toDifficultyResult(GridConfig config) {
+    final graded = difficulty;
+    if (graded == null) return null;
+    // attempts/fellBack are sentinels here — a pooled puzzle ran no
+    // grade-match loop, so neither field carries real diagnostic meaning;
+    // don't read them as signal for a pooled result.
+    return DifficultyResult(
+      Board.fromList(config, puzzle),
+      Board.fromList(config, solution),
+      graded,
+      0,
+      false,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
         'puzzle': puzzle,
@@ -103,6 +114,16 @@ class PuzzlePool {
 
   static String bucketKey(int gridSize, Difficulty difficulty) =>
       '${gridSize}_${difficulty.name}';
+
+  // The pool only ever targets the slow 9×9 tiers — Beginner/Easy (9×9) and
+  // all of 6×6 are already fast on-demand, so pooling them buys nothing.
+  // Single source of truth: step 2 (SelectionScreen._onPlay's read) and
+  // step 3 (post-game-start refill) both gate on this exact definition.
+  static bool isSlowTier(GridConfig config, Difficulty difficulty) =>
+      config.size == 9 &&
+      (difficulty == Difficulty.medium ||
+          difficulty == Difficulty.hard ||
+          difficulty == Difficulty.expert);
 
   // Reused across calls — mirrors the app's "one Random field, never a fresh
   // Random() per call" convention (see PuzzleService's generation-RNG fix).
