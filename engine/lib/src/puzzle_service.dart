@@ -47,7 +47,7 @@ class PuzzleService {
         Difficulty.beginner => 50,
         Difficulty.easy => 40 - step * 2, // 40→38→36→34→32
         Difficulty.medium => 34 - step * 2, // 34→32→30→28→26
-        Difficulty.hard => null,
+        Difficulty.hard => 30 - step * 2, // 30→28→26→24 per 10-attempt step
         Difficulty.expert => null,
       };
     } else {
