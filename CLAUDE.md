@@ -393,12 +393,26 @@ The app targets a **general audience** (not child-directed). This unlocks the **
 
 ---
 
+## Account & access state (real-project + store, as of 2026-07-06)
+
+Consolidated here so a cold session knows what exists without re-explaining. This is current-state, NOT a go-live clearance — Apple/Play verification and the Firestore region choice are still pending.
+
+- **Firebase project "Sudoku"** — EXISTS. Rohan has Editor access as 1.rohanrsinha@gmail.com. Firestore DB region NOT yet chosen (permanent/irreversible once set — confirm before creating).
+- **AdMob** — account created by Amit; Rohan has Admin access. Apps/ad-units not set up yet (Phase H).
+- **D-U-N-S** — ready for the company. Feeds org-account creation; does NOT by itself confirm the accounts are established / have-published-before, so Decision #3 (closed-test gate) stays OPEN.
+- **Apple Developer org enrollment** — submitted, verifying (~6 working days).
+- **Google Play org account** — not yet started.
+- **Publishing entity** — "The Golden Girls LLC". Use this exact legal name for App Store / Play seller name and all account consistency.
+- **What this unlocks:** the whole login feature (incl. real email verification once swapped off the emulator to the real project) + the analytics/Crashlytics/real-ad-unit majority of Phase H. Only IAP + store submission wait on Apple/Play verification.
+
+---
+
 ## Store submission checklist (build in from first submission, not patched later)
 
 > Verified against Apple/Google docs as of June 2026; both update periodically — re-confirm at submission time.
 
 ### ⏰ Timeline risk — working assumption
-- **Google Play closed-testing rule:** the 14-day-with-12-testers closed test applies to **new personal** accounts created after Nov 13 2023. **Working assumption: the app publishes under an established (not newly created) company (Sarus) account, so this gate does NOT apply.** This is unverified — Rohan to confirm with Amit before submission that the company Play and Apple accounts are established and have published before. Low risk, but if the account turns out to be new, a 14-day delay would land in the final week. Verify early.
+- **Google Play closed-testing rule:** the 14-day-with-12-testers closed test applies to **new personal** accounts created after Nov 13 2023. **Working assumption: the app publishes under an established (not newly created) company account (The Golden Girls LLC), so this gate does NOT apply.** This is unverified — Rohan to confirm with Amit before submission that the company Play and Apple accounts are established and have published before. Low risk, but if the account turns out to be new, a 14-day delay would land in the final week. Verify early.
 - **Access/roles:** confirm whether Rohan is added to the company's Play Console and App Store Connect with a role that can complete the Data Safety form, App Privacy details, signing, and submission — or whether builds are handed to the company to submit. This affects how the compliance prerequisites below get done.
 
 ### Apple App Store prerequisites
