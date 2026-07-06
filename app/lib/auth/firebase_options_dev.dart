@@ -3,8 +3,8 @@
 // ID is auto-authorized by the Firebase Local Emulator Suite and requires no
 // real Firebase project. `flutterfire configure` overwrites this file
 // wholesale once a real project exists.
-import 'dart:io';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 
 const devFirebaseOptions = FirebaseOptions(
   apiKey: 'AIzaSyDEMO0000000000000000000000000',
@@ -14,21 +14,29 @@ const devFirebaseOptions = FirebaseOptions(
 );
 
 // TODO(dev): the Mac's LAN IP, for reaching the emulator from a physical
-// device. The iOS Simulator can use 'localhost' (it shares the Mac's
-// network stack), but a physical device cannot — 'localhost' on-device
+// device. The iOS Simulator can use '127.0.0.1' (it shares the Mac's
+// network stack), but a physical device cannot — that address on-device
 // means the device itself, not the Mac. Update this whenever the Mac's IP
 // changes (new network, DHCP renewal, etc.). Find it with:
 //   ipconfig getifaddr en0
 // run in a terminal on the Mac that's running `firebase emulators:start`.
 const _devMacLanIp = '192.168.1.100';
 
-bool get _isSimulator =>
-    Platform.isIOS &&
-    Platform.environment.containsKey('SIMULATOR_DEVICE_NAME');
-
-// 'localhost' on the iOS Simulator, the hardcoded LAN IP above on a
+// '127.0.0.1' on the iOS Simulator, the hardcoded LAN IP above on a
 // physical iOS device. Android emulator would need '10.0.2.2' instead —
 // not handled here, since the active debug target right now is iOS only.
+//
+// Keyed on kDebugMode, NOT Platform.environment['SIMULATOR_DEVICE_NAME']:
+// Dart's runtime does not actually see that Xcode-launch env var on iOS
+// (confirmed empty on simulator and device alike), so the old check always
+// fell through to the LAN IP — even on the simulator, where the emulator
+// (bound to 127.0.0.1 only) was never reachable, causing signup/signin to
+// fail with "Network error." kDebugMode is a reliable proxy instead, given
+// our documented workflow: debug builds run ONLY on the simulator
+// (physical-device debug crashes — see limitation below), so
+// kDebugMode == true implies simulator; profile mode is the phone's only
+// viable path, and kDebugMode == false there, correctly selecting the LAN
+// IP.
 //
 // Known limitation (device-verified, iOS 26): the LAN-IP path is only
 // reachable in PROFILE mode on a physical device — debug mode (JIT) crashes
@@ -37,4 +45,4 @@ bool get _isSimulator =>
 // causes or can fix. Confirmed: simulator debug works, phone profile works,
 // only phone DEBUG crashes. Day-to-day dev happens on the simulator; use
 // profile mode on the phone for on-device testing against this LAN IP.
-String get emulatorHost => _isSimulator ? 'localhost' : _devMacLanIp;
+String get emulatorHost => kDebugMode ? '127.0.0.1' : _devMacLanIp;
