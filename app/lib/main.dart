@@ -2,8 +2,13 @@ import 'dart:async';
 import 'dart:math';
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:engine/engine.dart';
 import 'package:flutter/services.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'auth/firebase_options_dev.dart';
 import 'app_background.dart';
 import 'stats_repository.dart';
 import 'stats_screen.dart';
@@ -22,6 +27,26 @@ const _pauseOverlayTint = Color(0x4D000000);
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // TODO(accounts): init is debug-only while there are no real options and
+  // no release Firebase usage. When real project options land, replace this
+  // with a proper debug/release options switch — release must init with
+  // real options before any release Auth/Firestore call.
+  //
+  // Wrapped in try/catch: initializeApp or the emulator-connect calls can
+  // fail on a physical device (unreachable host, stale LAN IP, no network)
+  // and must never crash app launch. Worst case, Firebase silently doesn't
+  // connect and the app behaves as it did before this module existed.
+  if (kDebugMode) {
+    try {
+      await Firebase.initializeApp(options: devFirebaseOptions);
+      await FirebaseAuth.instance.useAuthEmulator(emulatorHost, 9099);
+      FirebaseFirestore.instance.useFirestoreEmulator(emulatorHost, 8080);
+    } catch (e, st) {
+      debugPrint('Firebase emulator init failed (non-fatal): $e\n$st');
+    }
+  }
+
   final settings = await SettingsRepository().load();
   _themeModeNotifier.value = settings.darkMode
       ? ThemeMode.dark
