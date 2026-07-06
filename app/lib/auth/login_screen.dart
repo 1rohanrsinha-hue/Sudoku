@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../app_background.dart';
 import 'auth_service.dart';
+import 'profile_service.dart';
 
 enum _Mode { signIn, createAccount }
 
@@ -14,6 +15,9 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _firstNameController = TextEditingController();
+  final _lastNameController = TextEditingController();
+  Region? _selectedRegion;
   _Mode _mode = _Mode.signIn;
   bool _loading = false;
   String? _error;
@@ -22,19 +26,31 @@ class _LoginScreenState extends State<LoginScreen> {
   void dispose() {
     _emailController.dispose();
     _passwordController.dispose();
+    _firstNameController.dispose();
+    _lastNameController.dispose();
     super.dispose();
   }
 
-  bool get _canSubmit =>
-      !_loading &&
-      _emailController.text.trim().isNotEmpty &&
-      _passwordController.text.isNotEmpty;
+  bool get _canSubmit {
+    if (_loading) return false;
+    if (_emailController.text.trim().isEmpty) return false;
+    if (_passwordController.text.isEmpty) return false;
+    if (_mode == _Mode.createAccount) {
+      if (_firstNameController.text.trim().isEmpty) return false;
+      if (_lastNameController.text.trim().isEmpty) return false;
+      if (_selectedRegion == null) return false;
+    }
+    return true;
+  }
 
   void _toggleMode() {
     setState(() {
       _mode = _mode == _Mode.signIn ? _Mode.createAccount : _Mode.signIn;
       _error = null;
       _passwordController.clear();
+      _firstNameController.clear();
+      _lastNameController.clear();
+      _selectedRegion = null;
     });
   }
 
@@ -49,7 +65,43 @@ class _LoginScreenState extends State<LoginScreen> {
       if (_mode == _Mode.signIn) {
         await AuthService().signIn(email: email, password: password);
       } else {
-        await AuthService().signUp(email: email, password: password);
+        final credential = await AuthService().signUp(
+          email: email,
+          password: password,
+        );
+        final user = credential.user;
+        if (user != null) {
+          // Best-effort: not testable against the emulator (no real email
+          // sent) — wired now so the real-project swap gets it for free.
+          try {
+            await user.sendEmailVerification();
+          } catch (_) {
+            // Deliberately ignored — see comment above.
+          }
+          try {
+            await ProfileService().writeProfile(
+              uid: user.uid,
+              email: email,
+              firstName: _firstNameController.text.trim(),
+              lastName: _lastNameController.text.trim(),
+              region: _selectedRegion!,
+            );
+          } catch (_) {
+            // Auth already succeeded — don't block the user on a profile
+            // write failure. commit 6's AuthGate is the recovery path: it
+            // re-checks profile completeness on next launch.
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text(
+                    "Account created, but we couldn't save your profile. "
+                    "We'll ask again next time you sign in.",
+                  ),
+                ),
+              );
+            }
+          }
+        }
       }
     } on AuthFailure catch (e) {
       if (mounted) setState(() => _error = e.message);
@@ -88,11 +140,17 @@ class _LoginScreenState extends State<LoginScreen> {
     final cs = Theme.of(context).colorScheme;
     final isSignIn = _mode == _Mode.signIn;
     return Scaffold(
+      resizeToAvoidBottomInset: true,
       body: AppBackground(
         child: SafeArea(
           child: Center(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+              padding: EdgeInsets.fromLTRB(
+                24,
+                32,
+                24,
+                32 + MediaQuery.of(context).viewInsets.bottom,
+              ),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 400),
                 child: Column(
@@ -124,26 +182,85 @@ class _LoginScreenState extends State<LoginScreen> {
                             keyboardType: TextInputType.emailAddress,
                             autocorrect: false,
                             enabled: !_loading,
+                            textInputAction: TextInputAction.next,
                             decoration: const InputDecoration(
                               labelText: 'Email',
                               border: OutlineInputBorder(),
                             ),
                             onChanged: (_) => setState(() {}),
+                            onSubmitted: (_) =>
+                                FocusScope.of(context).nextFocus(),
                           ),
                           const SizedBox(height: 16),
                           TextField(
                             controller: _passwordController,
                             obscureText: true,
                             enabled: !_loading,
+                            textInputAction: isSignIn
+                                ? TextInputAction.done
+                                : TextInputAction.next,
                             decoration: const InputDecoration(
                               labelText: 'Password',
                               border: OutlineInputBorder(),
                             ),
                             onChanged: (_) => setState(() {}),
                             onSubmitted: (_) {
-                              if (_canSubmit) _submit();
+                              if (isSignIn) {
+                                if (_canSubmit) _submit();
+                              } else {
+                                FocusScope.of(context).nextFocus();
+                              }
                             },
                           ),
+                          if (!isSignIn) ...[
+                            const SizedBox(height: 16),
+                            TextField(
+                              controller: _firstNameController,
+                              textCapitalization: TextCapitalization.words,
+                              textInputAction: TextInputAction.next,
+                              enabled: !_loading,
+                              decoration: const InputDecoration(
+                                labelText: 'First name',
+                                border: OutlineInputBorder(),
+                              ),
+                              onChanged: (_) => setState(() {}),
+                              onSubmitted: (_) =>
+                                  FocusScope.of(context).nextFocus(),
+                            ),
+                            const SizedBox(height: 16),
+                            TextField(
+                              controller: _lastNameController,
+                              textCapitalization: TextCapitalization.words,
+                              textInputAction: TextInputAction.done,
+                              enabled: !_loading,
+                              decoration: const InputDecoration(
+                                labelText: 'Last name',
+                                border: OutlineInputBorder(),
+                              ),
+                              onChanged: (_) => setState(() {}),
+                              onSubmitted: (_) =>
+                                  FocusScope.of(context).unfocus(),
+                            ),
+                            const SizedBox(height: 16),
+                            DropdownButtonFormField<Region>(
+                              initialValue: _selectedRegion,
+                              decoration: const InputDecoration(
+                                labelText: 'Region',
+                                border: OutlineInputBorder(),
+                              ),
+                              items: [
+                                for (final r in Region.values)
+                                  DropdownMenuItem(
+                                    value: r,
+                                    child: Text(r.displayName),
+                                  ),
+                              ],
+                              onChanged: _loading
+                                  ? null
+                                  : (r) =>
+                                        setState(() => _selectedRegion = r),
+                            ),
+                          ],
                           if (isSignIn)
                             Align(
                               alignment: Alignment.centerRight,

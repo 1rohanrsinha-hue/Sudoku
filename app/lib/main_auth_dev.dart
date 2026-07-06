@@ -20,6 +20,11 @@ Future<void> main() async {
   await Firebase.initializeApp(options: devFirebaseOptions);
   await FirebaseAuth.instance.useAuthEmulator(emulatorHost, 9099);
   FirebaseFirestore.instance.useFirestoreEmulator(emulatorHost, 8080);
+  // Harness-only: clears any keychain-held session from a prior run so the
+  // harness always launches signedOut, regardless of stale local auth
+  // persistence (Firebase Auth persists sessions in the iOS Keychain, which
+  // survives app uninstall — see the cached-token diagnostic).
+  await FirebaseAuth.instance.signOut();
   initAuthState();
   runApp(const _AuthDevApp());
 }
