@@ -44,4 +44,19 @@ class ProfileService {
       'region': region.name,
     });
   }
+
+  // "Complete" = all three fields present and non-empty. A missing doc
+  // (doc.data() == null) is the commit-5 partial-failure recovery case —
+  // AuthGate routes those users back to profile completion.
+  Future<bool> isProfileComplete(String uid) async {
+    final doc = await FirebaseFirestore.instance
+        .collection('users')
+        .doc(uid)
+        .get();
+    final data = doc.data();
+    return data != null &&
+        (data['firstName'] as String?)?.isNotEmpty == true &&
+        (data['lastName'] as String?)?.isNotEmpty == true &&
+        (data['region'] as String?)?.isNotEmpty == true;
+  }
 }
