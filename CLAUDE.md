@@ -34,6 +34,18 @@ The engine is complete — a standalone pure-Dart package, fully unit-tested. Al
 
 ---
 
+## Auth module build status (`app/lib/auth/`) — NOT STARTED
+
+Pulled into Part 1 on 2026-07-06 (Amit-authorized — see Decisions #4 above). Scope is **auth + profile only** — email-OTP sign-in via Firebase Auth (no phone/SMS) and a profile (first name, last name, email, region) written to Firestore `users/{uid}`. Does **not** extend to cloud sync of stats/settings/saved-game state — those stay on `shared_preferences`, untouched.
+
+- **Dev/test posture:** built entirely against the Firebase Local Emulator Suite, zero real Firebase project. `app/lib/auth/firebase_options_dev.dart` will hold a hardcoded `FirebaseOptions` using the `demo-sudoku-app` fake project ID convention (Firebase emulators auto-authorize any `demo-`-prefixed project ID, no real credentials needed) — isolated in one file, same discipline as Phase H's ad/IAP account-value isolation, so a real project swap (`flutterfire configure`) later is a one-file replace. Emulator connection calls gated behind `kDebugMode` so production code can never reach the emulator.
+- **`requireAuth` const:** single named const (lives in `auth/auth_gate.dart`), default `true` (mandatory sign-in before `SelectionScreen`). `TODO(decision)`: Amit may flip to `false` (optional) pre-launch. The `false` branch is an **acknowledged stub for now** — it may route straight to a bare `SelectionScreen()` with no sign-in affordance designed yet; that affordance only gets designed if/when the flag actually flips. Not building it speculatively.
+- **`TODO(privacy-labels)`:** adding Firebase Auth + Firestore SDKs, and collecting name/email/region, changes what Phase H's Apple App Privacy label and Google Play Data Safety form must declare (new SDKs, new data types collected). Flagging now so the two workstreams stay in sync at Phase H time — nothing to build for this yet, just don't let Phase H's privacy-label pass forget this module exists.
+- **Firestore security rules:** deferred to real-project setup (emulator runs permissive/default rules for now) — noted so it isn't silently forgotten before any real submission.
+- Nothing implemented yet: no `firebase_core`/`firebase_auth`/`cloud_firestore` in `app/pubspec.yaml`, no `firebase_options.dart`, no emulator config file. This section will be updated as each commit lands (mirrors the Engine/Phase A–H build-status pattern above).
+
+---
+
 ## Flutter app build status (`app/`)
 
 The Flutter app is scaffolded in `app/` with the engine wired as a path dependency
@@ -401,7 +413,7 @@ The app targets a **general audience** (not child-directed). This unlocks the **
 - **Privacy policy** required to complete the form.
 - HTTPS for all ad/analytics traffic (answer "encrypted in transit" = yes).
 - Target a recent Android API level (confirm current requirement at build time).
-- Account deletion path — **only if accounts exist** (Part 2). MVP has no login, so not triggered — but architect state so it can be added without rework.
+- Account deletion path — accounts now DO exist (auth pulled into Part 1, see "Auth module build status"). This is triggered pre-launch; needs a real deletion path (Auth user + Firestore `users/{uid}` doc) before submission, not deferred. Not yet built — flagged here so it isn't missed.
 - Families policy if children are a target audience (ties to the audience decision above).
 
 ---
@@ -421,7 +433,7 @@ The app targets a **general audience** (not child-directed). This unlocks the **
 For reference only, so these are recognized and deferred, not started:
 - **A. Engagement/Retention:** Daily Challenge, extended stats dashboard, achievements/badges, difficulty progression/unlocks.
 - **B. Personalization:** additional themes/UI customization, expanded sound/haptics, auto-pencil/smart notes, customizable input layout.
-- **C. Cloud:** account & cloud sync, cross-device continuity.
+- **C. Cloud sync:** cross-device continuity of game state (stats, settings, saved game). **Note:** account/auth itself was pulled INTO Part 1 on 2026-07-06 (Amit-authorized) — see "Auth module build status" below. This line now covers only the cloud-*sync* half of the original item; login/profile is no longer out of scope.
 - **D. Learning:** interactive tutorial, technique hints (naked single etc.), camera import/scan-and-solve.
 - **E. Competition/Social:** leaderboards, head-to-head/multiplayer, share results.
 - **F. Variety:** Killer/16×16/Diagonal/Color Sudoku, puzzle packs.
@@ -436,3 +448,4 @@ If any of these come up, confirm with Rohan before building — they are deliber
 1. **Audience:** ✅ RESOLVED — general-audience. Standard AdMob config, no child-directed restrictions.
 2. **Hinted games in stats:** ✅ RESOLVED — count as completion (contributes to success %), excluded from best-time records.
 3. **Company store accounts:** 🟡 WORKING ASSUMPTION — publishes under an established (not newly created) company account, so the 14-day closed test does not apply. Unverified; Rohan to confirm with Amit before submission, plus confirm his access/role for compliance forms and submission.
+4. **Accounts pulled into Part 1:** ✅ RESOLVED (2026-07-06) — Amit authorized moving account/auth from Part 2 into Part 1. Scope is **auth + profile only**: email-OTP sign-in (Firebase Auth, no phone/SMS) and a profile (first name, last name, email, region) written to Firestore `users/{uid}`. **Sharp boundary: this does NOT extend to cloud sync of game state** — stats, settings, and saved-game/resume data stay on-device via the existing `shared_preferences` repositories, untouched by this workstream; cross-device continuity of that data remains Part 2 (OUT OF SCOPE item C, cloud-sync half). `requireAuth` is a single named const, default `true` (mandatory); Amit may flip it pre-launch (see "Auth module build status" below). Region selection and real-Firebase-project wiring are still pending.
