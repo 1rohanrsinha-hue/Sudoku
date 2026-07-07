@@ -70,9 +70,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<bool?> _confirmLogout() {
+    // In wallpaper mode the default dialog surface is translucent, so the photo
+    // shows through and the text/buttons are hard to read. Give it an opaque
+    // dark card there; light/dark keep their legible default (null).
+    final wallpaperActive = appWallpaperNotifier.value != AppWallpaper.none;
     return showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
+        backgroundColor: wallpaperActive ? const Color(0xFF1A1A2E) : null,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text(
           'Log out?',
