@@ -38,9 +38,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   void _confirmReset() {
+    final wallpaperActive = appWallpaperNotifier.value != AppWallpaper.none;
     showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
+        backgroundColor: wallpaperActive ? const Color(0xFF2A2A2A) : null,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text(
           'Reset this puzzle?',
@@ -77,7 +79,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        backgroundColor: wallpaperActive ? const Color(0xFF1A1A2E) : null,
+        backgroundColor: wallpaperActive ? const Color(0xFF2A2A2A) : null,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text(
           'Log out?',
@@ -123,9 +125,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   void _stubDialog(String title, String body) {
+    final wallpaperActive = appWallpaperNotifier.value != AppWallpaper.none;
     showDialog<void>(
       context: context,
       builder: (_) => AlertDialog(
+        backgroundColor: wallpaperActive ? const Color(0xFF2A2A2A) : null,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
         content: Text(body),

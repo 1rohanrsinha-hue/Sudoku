@@ -485,7 +485,7 @@ class _GameScreenState extends State<GameScreen>
       context: context,
       barrierDismissible: false,
       builder: (_) => AlertDialog(
-        backgroundColor: wallpaperActive ? const Color(0xFF1A1A2E) : null,
+        backgroundColor: wallpaperActive ? const Color(0xFF2A2A2A) : null,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text(
           'Puzzle Solved!',
@@ -564,10 +564,12 @@ class _GameScreenState extends State<GameScreen>
 
   void _showGameOverDialog() {
     final cs = Theme.of(context).colorScheme;
+    final wallpaperActive = appWallpaperNotifier.value != AppWallpaper.none;
     showDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (_) => AlertDialog(
+        backgroundColor: wallpaperActive ? const Color(0xFF2A2A2A) : null,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text(
           'Game Over',
@@ -777,9 +779,11 @@ class _GameScreenState extends State<GameScreen>
       Navigator.popUntil(context, (r) => r.isFirst);
       return;
     }
+    final wallpaperActive = appWallpaperNotifier.value != AppWallpaper.none;
     showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
+        backgroundColor: wallpaperActive ? const Color(0xFF2A2A2A) : null,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text(
           'Abandon this game?',

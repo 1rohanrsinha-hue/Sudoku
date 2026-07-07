@@ -139,6 +139,10 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final isSignIn = _mode == _Mode.signIn;
+    // In wallpaper mode the dropdown popup surface is translucent, so the form
+    // shows through the open region list. Give it an opaque dark menu there;
+    // light/dark keep their default (null).
+    final wallpaperActive = appWallpaperNotifier.value != AppWallpaper.none;
     return Scaffold(
       resizeToAvoidBottomInset: true,
       body: AppBackground(
@@ -255,6 +259,9 @@ class _LoginScreenState extends State<LoginScreen> {
                             const SizedBox(height: 16),
                             DropdownButtonFormField<Region>(
                               initialValue: _selectedRegion,
+                              dropdownColor: wallpaperActive
+                                  ? const Color(0xFF2A2A2A)
+                                  : null,
                               decoration: const InputDecoration(
                                 labelText: 'Region',
                                 border: OutlineInputBorder(),

@@ -281,6 +281,10 @@ class _ProfileCompletionScreenState extends State<_ProfileCompletionScreen> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    // In wallpaper mode the dropdown popup surface is translucent, so the form
+    // shows through the open region list. Give it an opaque dark menu there;
+    // light/dark keep their default (null).
+    final wallpaperActive = appWallpaperNotifier.value != AppWallpaper.none;
     return Scaffold(
       resizeToAvoidBottomInset: true,
       body: AppBackground(
@@ -349,6 +353,9 @@ class _ProfileCompletionScreenState extends State<_ProfileCompletionScreen> {
                           const SizedBox(height: 16),
                           DropdownButtonFormField<Region>(
                             initialValue: _selectedRegion,
+                            dropdownColor: wallpaperActive
+                                ? const Color(0xFF2A2A2A)
+                                : null,
                             decoration: const InputDecoration(
                               labelText: 'Region',
                               border: OutlineInputBorder(),
