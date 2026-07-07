@@ -201,6 +201,13 @@ Real fix (a) for the structural generation wall-time tail noted above: rather th
 - ✅ **Opaque dark card** (`0xFF1A1A2E`) behind the completion dialog **in wallpaper mode only** (translucent theme surface `surfaceContainerHigh` ~15% was unreadable over the photo); light/dark keep their default opaque surface.
 - **Confetti tuning knobs** (`numberOfParticles: 40`, `minimumSize`/`maximumSize`, `gravity: 0.25`, the 3s controller) all live on the one `ConfettiWidget`/controller for easy adjustment. `flutter analyze`: 0; device-verified.
 
+### Wallpaper-mode dialog & dropdown legibility — COMPLETE (commit `6b683a7`)
+Over the wallpaper, `AlertDialog`s and the region `DropdownButtonFormField` used the theme-default translucent surface (`surfaceContainerHigh` ~15% in `AppTheme.wallpaper`), so their text floated unreadable on the photo. Every one now gets an opaque **dark grey card `0xFF2A2A2A`** when a wallpaper is active (`appWallpaperNotifier.value != AppWallpaper.none`, read imperatively per call site), `null` otherwise so light/dark keep their default surface. No text-color changes — wallpaper-mode text roles (`onSurface`/`onSurfaceVariant`/`primary`) are already light, and the destructive red `0xFFD32F2F` reads fine on grey.
+- **All six dialogs:** `_showCompletionDialog`, `_showGameOverDialog`, abandon (`_onExitGame`) in `main.dart`; `_confirmReset`, `_confirmLogout`, `_stubDialog` (Remove Ads / Restore Purchases) in `settings_screen.dart` — via `backgroundColor` on the `AlertDialog`.
+- **Both region dropdowns:** create-account (`login_screen.dart`) + profile-completion (`auth_gate.dart`) — via `dropdownColor` (the popup-menu surface, not `backgroundColor`).
+- **Supersedes** the earlier `0xFF1A1A2E` noted for the completion dialog (Win-celebration entry, `7ece0e9`) and the logout dialog (Log-out entry, `d617f23`) — both unified to `0xFF2A2A2A` here.
+- **Pause overlay unchanged:** it reads `Theme.of(context).scaffoldBackgroundColor` (the theme's `0xFF1A1A2E` navy), not a literal — deliberately keeps its darker navy; only the dialog/dropdown cards are grey. `flutter analyze`: 0; device-verified across all six dialogs + both dropdowns.
+
 ### Architecture decisions (`app/lib/main.dart`)
 - **Board rendering:** `CustomPaint` + `_GridPainter` (single canvas pass), not
   widget-per-cell. `GestureDetector` on the canvas with hit-testing:
