@@ -6,8 +6,7 @@ enum Region {
   europe,
   northAmerica,
   southAmerica,
-  oceania,
-  antarctica;
+  oceania;
 
   String get displayName {
     switch (this) {
@@ -23,8 +22,6 @@ enum Region {
         return 'South America';
       case Region.oceania:
         return 'Oceania';
-      case Region.antarctica:
-        return 'Antarctica';
     }
   }
 }
