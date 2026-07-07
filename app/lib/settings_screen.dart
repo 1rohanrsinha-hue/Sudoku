@@ -1,5 +1,7 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'app_background.dart';
+import 'auth/auth_service.dart';
 import 'settings_repository.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -65,6 +67,54 @@ class _SettingsScreenState extends State<SettingsScreen> {
         widget.onResetGame!();
       }
     });
+  }
+
+  Future<bool?> _confirmLogout() {
+    return showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text(
+          'Log out?',
+          style: TextStyle(fontWeight: FontWeight.w700),
+        ),
+        content: const Text("You'll need to sign in again."),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            style: TextButton.styleFrom(
+              foregroundColor: const Color(0xFFD32F2F),
+            ),
+            child: const Text('Log out'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _logout() async {
+    final confirmed = await _confirmLogout();
+    if (confirmed != true) return;
+    if (!mounted) return;
+    // Capture the Navigator before the signOut await so no context is reached
+    // through after that async gap (clears use_build_context_synchronously
+    // legitimately, not via suppression). The mounted guard above covers the
+    // dialog await, so every context access is immediately preceded by a
+    // mounted check with no await between.
+    final navigator = Navigator.of(context);
+    // Only sign out — never touch shared_preferences. Stats, settings, and the
+    // saved game stay on-device (Decision #4's sharp boundary).
+    await AuthService().signOut();
+    if (!mounted) return;
+    // signOut has already flipped authStatusNotifier, so AuthGate has swapped
+    // its child to LoginScreen underneath. popUntil only clears the routes
+    // pushed ABOVE AuthGate (Settings, and GameScreen when in-game) — it does
+    // not route to LoginScreen; AuthGate does the swap.
+    navigator.popUntil((r) => r.isFirst);
   }
 
   void _stubDialog(String title, String body) {
@@ -183,6 +233,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
           onTap: () =>
               _stubDialog('Restore Purchases', 'No purchases to restore yet.'),
         ),
+        // Only shown when signed in — if requireAuth ever flips to false, a
+        // not-signed-in user must not see a Log out row.
+        if (FirebaseAuth.instance.currentUser != null) ...[
+          _Divider(),
+          _ActionTile(
+            label: 'Log out',
+            labelColor: const Color(0xFFD32F2F),
+            onTap: _logout,
+          ),
+        ],
         const SizedBox(height: 32),
       ],
     );
