@@ -7,7 +7,7 @@ class SettingsData {
     this.sameNumberHighlight = true,
     this.soundEnabled = true,
     this.darkMode = false,
-    this.wallpaper = 'none',
+    this.wallpaper = 'beach_sunset',
   });
 
   final bool showErrors;
@@ -50,7 +50,10 @@ class SettingsRepository {
       sameNumberHighlight: prefs.getBool(_keySameNumberHighlight) ?? true,
       soundEnabled: prefs.getBool(_keySoundEnabled) ?? true,
       darkMode: prefs.getBool(_keyDarkMode) ?? false,
-      wallpaper: prefs.getString(_keyWallpaper) ?? 'none',
+      // Fresh installs boot into wallpaper mode (Beach Sunset); users who've
+      // saved any settings have this key persisted, so their choice (incl.
+      // 'none') is preserved. See CLAUDE.md wallpaper-default entry.
+      wallpaper: prefs.getString(_keyWallpaper) ?? 'beach_sunset',
     );
   }
 
