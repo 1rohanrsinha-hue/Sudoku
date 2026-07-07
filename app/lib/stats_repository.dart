@@ -68,14 +68,22 @@ class StatsRepository {
     await _save(prefs, gridSize, d, record.copyWith(gamesStarted: record.gamesStarted + 1));
   }
 
-  Future<void> recordGameCompleted(
+  // Returns true iff this completion set a NEW best time — computed inside the
+  // same !hintUsed block that gates the bestTimeSecs write, so a caller's "New
+  // best!" label can never disagree with whether a record was actually stored.
+  // A hinted game returns false unconditionally, even if it was the fastest.
+  Future<bool> recordGameCompleted(
       int gridSize, Difficulty d, Duration elapsed, bool hintUsed) async {
     final prefs = await SharedPreferences.getInstance();
     final record = await _load(prefs, gridSize, d);
     final secs = elapsed.inSeconds;
     int? newBest = record.bestTimeSecs;
+    var isNewBest = false;
     if (!hintUsed) {
-      newBest = (newBest == null || secs < newBest) ? secs : newBest;
+      if (newBest == null || secs < newBest) {
+        newBest = secs;
+        isNewBest = true;
+      }
     }
     await _save(
       prefs,
@@ -86,6 +94,7 @@ class StatsRepository {
         bestTimeSecs: newBest,
       ),
     );
+    return isNewBest;
   }
 
   // Returns all 9 records: 5 for 9×9 (Beginner–Expert) + 4 for 6×6 (Beginner–Hard).

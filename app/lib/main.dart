@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 import 'dart:ui';
+import 'package:confetti/confetti.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:engine/engine.dart';
@@ -137,6 +138,7 @@ class _GameScreenState extends State<GameScreen>
   bool _timerVisible = true;
   bool _completed = false;
   bool _failed = false;
+  bool _isNewBestTime = false;
   bool _paused = false;
   bool _gameStarted = false;
   bool _showErrors = true;
@@ -157,6 +159,7 @@ class _GameScreenState extends State<GameScreen>
 
   late final AnimationController _shakeController;
   late final Animation<double> _shakeAnimation;
+  late final ConfettiController _confettiController;
   (int, int)? _shakingCell;
 
   @override
@@ -182,6 +185,9 @@ class _GameScreenState extends State<GameScreen>
       TweenSequenceItem(tween: Tween(begin: 3.0, end: -2.0), weight: 2),
       TweenSequenceItem(tween: Tween(begin: -2.0, end: 0.0), weight: 1),
     ]).animate(_shakeController);
+    _confettiController = ConfettiController(
+      duration: const Duration(seconds: 3),
+    );
 
     SettingsRepository().load().then((s) {
       if (mounted) {
@@ -201,6 +207,7 @@ class _GameScreenState extends State<GameScreen>
     WidgetsBinding.instance.removeObserver(this);
     _ticker?.cancel();
     _shakeController.dispose();
+    _confettiController.dispose();
     super.dispose();
   }
 
@@ -402,7 +409,10 @@ class _GameScreenState extends State<GameScreen>
       _shakeController.forward(from: 0.0);
     }
     _checkLoss();
-    _checkWin();
+    // _checkWin is async now; its synchronous prefix sets _completed = true
+    // before it yields, so the following _saveGame()'s completed-guard still
+    // suppresses the terminal-move save exactly as before.
+    unawaited(_checkWin());
     _saveGame();
   }
 
@@ -429,35 +439,53 @@ class _GameScreenState extends State<GameScreen>
     return n[0].toUpperCase() + n.substring(1);
   }
 
-  void _checkWin() {
+  Future<void> _checkWin() async {
     if (_completed || _failed) return;
     if (!_puzzle.isSolved) return;
+    // Win transition stays SYNCHRONOUS and FIRST — runs before any await.
+    // The guard above makes this once-only, so confetti fires exactly on the
+    // winning move and no rebuild/restore/resume path can re-blast it.
     _completed = true;
+    _confettiController.play();
     _stopwatch.stop();
     _ticker?.cancel();
     unawaited(GameStateRepository().clear());
     if (_soundEnabled) HapticFeedback.mediumImpact();
+    // Locals captured before the async gap below.
     final elapsed = _stopwatch.elapsed + _elapsedAtRestore;
     final hintUsed = _hintUsed;
     final difficulty = _difficulty;
     final gridSize = _config.size;
-    StatsRepository().recordGameCompleted(
+    // Fast local shared_preferences read+write — no perceptible delay before
+    // the dialog. isNewBest is computed inside the same !hintUsed block that
+    // gates the record write (see StatsRepository), so the label can never
+    // disagree with whether a best time was actually stored.
+    final isNewBest = await StatsRepository().recordGameCompleted(
       gridSize,
       difficulty,
       elapsed,
       hintUsed,
     );
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _showCompletionDialog();
-    });
+    // Async gap above — bail if the screen was torn down during it. (The await
+    // also naturally defers the dialog past the current build frame, so the
+    // old addPostFrameCallback is no longer needed.)
+    if (!mounted) return;
+    _isNewBestTime = isNewBest;
+    _showCompletionDialog();
   }
 
   void _showCompletionDialog() {
     final cs = Theme.of(context).colorScheme;
+    // In wallpaper mode the default dialog surface is translucent (~15%), so
+    // the photo shows through and the smaller text is hard to read. Give it an
+    // opaque dark card there. Light/dark modes already have an opaque, legible
+    // surface, so leave those on the theme default (null).
+    final wallpaperActive = appWallpaperNotifier.value != AppWallpaper.none;
     showDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (_) => AlertDialog(
+        backgroundColor: wallpaperActive ? const Color(0xFF1A1A2E) : null,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text(
           'Puzzle Solved!',
@@ -482,6 +510,17 @@ class _GameScreenState extends State<GameScreen>
               ),
             ),
             const SizedBox(height: 8),
+            if (_isNewBestTime) ...[
+              Text(
+                'New best time!',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: cs.primary,
+                ),
+              ),
+              const SizedBox(height: 4),
+            ],
             Text(
               'Great work!',
               style: TextStyle(fontSize: 14, color: cs.onSurfaceVariant),
@@ -613,7 +652,9 @@ class _GameScreenState extends State<GameScreen>
       _selected = (r, c);
       _boardVersion++;
     });
-    _checkWin();
+    // See _onDigit: _checkWin's sync prefix sets _completed before it yields,
+    // so _saveGame's completed-guard still suppresses the terminal-move save.
+    unawaited(_checkWin());
     _saveGame();
   }
 
@@ -673,6 +714,7 @@ class _GameScreenState extends State<GameScreen>
       _mistakeCount = 0;
       _completed = false;
       _failed = false;
+      _isNewBestTime = false;
       _paused = false;
       _selected = null;
       _shakingCell = null;
@@ -770,7 +812,13 @@ class _GameScreenState extends State<GameScreen>
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      body: AppBackground(
+      // Body wrapped in a Stack so full-screen win confetti can paint above
+      // the page content (and behind the completion-dialog route). The
+      // AppBackground subtree below is deliberately left un-re-indented to keep
+      // this a scoped diff — it's one level shallow relative to the new Stack.
+      body: Stack(
+        children: [
+          AppBackground(
         child: SafeArea(
           child: Column(
             children: [
@@ -1062,6 +1110,34 @@ class _GameScreenState extends State<GameScreen>
             ],
           ),
         ),
+      ),
+          // Full-screen win confetti: above the page content, BEHIND the
+          // completion dialog (a Navigator overlay route). Inert until
+          // _checkWin calls play(); outside the board Stack so it's never
+          // clipped, and never touches the pause overlay / wallpaper path.
+          Align(
+            alignment: Alignment.topCenter,
+            child: ConfettiWidget(
+              confettiController: _confettiController,
+              blastDirectionality: BlastDirectionality.explosive,
+              shouldLoop: false,
+              numberOfParticles: 40,
+              minimumSize: const Size(12, 12),
+              maximumSize: const Size(22, 30),
+              gravity: 0.25,
+              emissionFrequency: 0.05,
+              colors: const [
+                Colors.red,
+                Colors.blue,
+                Colors.green,
+                Colors.orange,
+                Colors.purple,
+                Colors.pink,
+                Colors.amber,
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
