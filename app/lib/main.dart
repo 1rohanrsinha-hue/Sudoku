@@ -34,21 +34,56 @@ void main() async {
 
   // Firebase init runs unconditionally in all modes (behind firebaseReady):
   // AuthGate is the app's front door and needs Firebase everywhere, not just
-  // debug. Options are selected by build mode, keyed on kDebugMode — the SAME
-  // axis that gates the emulator attach below, so options and emulator-attach
-  // can never disagree:
-  //   debug (simulator) → devFirebaseOptions (demo-sudoku-app) + emulator
-  //   profile/release   → real "Sudoku" project + no emulator
-  // Wrapped in try/catch: init can fail (no network, misconfig) and must never
-  // crash launch — worst case Firebase silently doesn't init and
-  // authStatusNotifier stays at unknown (initAuthState is guarded below).
+  // debug.
+  //
+  // On iOS and Android the native GoogleService-Info.plist / google-services.
+  // json AUTO-INITIALIZE the [DEFAULT] app before main() runs (iOS from the
+  // plist, Android via firebase-common's FirebaseInitProvider). So a default
+  // app usually already exists here, and calling initializeApp(options:) again
+  // throws [core/duplicate-app] — which, swallowed as "non-fatal", would leave
+  // firebaseReady false, skip initAuthState(), and hang AuthGate on its loader
+  // at unknown forever. Two layers handle this: (1) a Firebase.apps.isEmpty
+  // fast-path that skips re-init when the native app is already visible (e.g.
+  // hot restart), and (2) — because iOS's native auto-init is ASYNC and can
+  // land between that check and our initializeApp, losing the race — a catch
+  // that treats a 'duplicate-app' error as success, since it means [DEFAULT]
+  // already exists. Explicit init only actually runs where there's no native
+  // auto-init at all (tests / web / desktop).
+  //
+  // Options apply ONLY to that explicit-init fallback. The native auto-init
+  // always uses the real project (from the plist/json), so in debug the
+  // [DEFAULT] app is the real project, NOT devFirebaseOptions — but the
+  // emulator attach below force-routes ALL Auth/Firestore traffic to localhost
+  // regardless of project, so debug still exercises the emulator (just
+  // namespaced under the real project id instead of demo-sudoku-app).
+  // devFirebaseOptions therefore only takes effect as an offline-safe fallback
+  // on a no-native-config platform.
+  //
+  // Wrapped in try/catch: a genuine init failure must never crash launch —
+  // worst case Firebase doesn't init and authStatusNotifier stays at unknown
+  // (initAuthState is guarded below).
   var firebaseReady = false;
   try {
-    final options = kDebugMode
-        ? devFirebaseOptions
-        : DefaultFirebaseOptions.currentPlatform;
-    await Firebase.initializeApp(options: options);
+    if (Firebase.apps.isEmpty) {
+      final options = kDebugMode
+          ? devFirebaseOptions
+          : DefaultFirebaseOptions.currentPlatform;
+      await Firebase.initializeApp(options: options);
+    }
     firebaseReady = true;
+  } on FirebaseException catch (e, st) {
+    // 'duplicate-app' means [DEFAULT] already exists — Firebase IS initialized.
+    // iOS's native auto-init (async FirebaseApp.configure from the plist) can
+    // complete AFTER the isEmpty check but BEFORE our initializeApp, so the
+    // guard can lose that race and this throws anyway. That's the SUCCESS
+    // state, not a failure: mark ready so initAuthState() still runs (the
+    // emulator attach below then binds the existing [DEFAULT] app as usual).
+    // Any OTHER FirebaseException is a genuine init failure — left non-fatal.
+    if (e.code == 'duplicate-app') {
+      firebaseReady = true;
+    } else {
+      debugPrint('Firebase init failed (non-fatal): $e\n$st');
+    }
   } catch (e, st) {
     debugPrint('Firebase init failed (non-fatal): $e\n$st');
   }
