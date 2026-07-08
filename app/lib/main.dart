@@ -10,6 +10,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'auth/firebase_options_dev.dart';
+import 'firebase_options.dart';
 import 'auth/auth_gate.dart';
 import 'auth/auth_state.dart';
 import 'app_background.dart';
@@ -31,19 +32,22 @@ const _pauseOverlayTint = Color(0x4D000000);
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // TODO(accounts): still devFirebaseOptions (the demo-project placeholder)
-  // — swap when real project options land. Init is now unconditional (all
-  // modes): AuthGate is the real entry point and needs Firebase everywhere,
-  // not just debug. Emulator ATTACHMENT stays debug-only — there is no real
-  // backend to point profile/release at yet either way, so that part is
-  // unchanged from before. Wrapped in try/catch: init or the emulator-
-  // connect calls can fail (unreachable host, stale LAN IP, no network, no
-  // real project yet) and must never crash app launch — worst case,
-  // Firebase silently doesn't connect and authStatusNotifier stays at
-  // unknown (guarded below, not called in that case).
+  // Firebase init runs unconditionally in all modes (behind firebaseReady):
+  // AuthGate is the app's front door and needs Firebase everywhere, not just
+  // debug. Options are selected by build mode, keyed on kDebugMode — the SAME
+  // axis that gates the emulator attach below, so options and emulator-attach
+  // can never disagree:
+  //   debug (simulator) → devFirebaseOptions (demo-sudoku-app) + emulator
+  //   profile/release   → real "Sudoku" project + no emulator
+  // Wrapped in try/catch: init can fail (no network, misconfig) and must never
+  // crash launch — worst case Firebase silently doesn't init and
+  // authStatusNotifier stays at unknown (initAuthState is guarded below).
   var firebaseReady = false;
   try {
-    await Firebase.initializeApp(options: devFirebaseOptions);
+    final options = kDebugMode
+        ? devFirebaseOptions
+        : DefaultFirebaseOptions.currentPlatform;
+    await Firebase.initializeApp(options: options);
     firebaseReady = true;
   } catch (e, st) {
     debugPrint('Firebase init failed (non-fatal): $e\n$st');
