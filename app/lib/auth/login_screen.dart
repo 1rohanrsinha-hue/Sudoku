@@ -86,10 +86,13 @@ class _LoginScreenState extends State<LoginScreen> {
               lastName: _lastNameController.text.trim(),
               region: _selectedRegion!,
             );
-          } catch (_) {
-            // Auth already succeeded — don't block the user on a profile
-            // write failure. commit 6's AuthGate is the recovery path: it
-            // re-checks profile completeness on next launch.
+          } catch (e, st) {
+            // Auth already succeeded — don't block the user on a profile write
+            // failure. commit 6's AuthGate is the recovery path: it re-checks
+            // profile completeness on next launch. Log the real error though,
+            // so a genuine write failure isn't invisible again (this catch
+            // previously swallowed everything silently).
+            debugPrint('Profile write failed after signup: $e\n$st');
             if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
