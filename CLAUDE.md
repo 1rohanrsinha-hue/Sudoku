@@ -424,17 +424,17 @@ The app targets a **general audience** (not child-directed). This unlocks the **
 
 ---
 
-## Account & access state (real-project + store, as of 2026-07-08)
+## Account & access state (real-project + store, as of 2026-07-09)
 
 Consolidated here so a cold session knows what exists without re-explaining. This is current-state, NOT a go-live clearance — Apple/Play verification is still pending. (The Firestore region choice is now RESOLVED — see below.)
 
-- **Firebase project "Sudoku" (`sudoku-b934f`)** — EXISTS and **the app is now connected to it** (real-project swap, commit `f216c89` — see Auth module build status). Rohan has **Admin** access as 1.rohanrsinha@gmail.com. **Firestore DB created: location `nam5` (US multi-region), Standard edition, Native mode — the `nam5` region is PERMANENT/irreversible (now set, no longer a pending choice).** **Blaze** (pay-as-you-go) plan enabled; Auth **Email/Password provider ENABLED** (Email-link/passwordless OFF). Both apps registered — iOS `com.sarus.sudokuApp`, Android `com.sarus.sudoku_app`. Debug builds still run against the local emulator (`.firebaserc` unchanged, defaults to `demo-sudoku-app`); profile/release hit the real project.
+- **Firebase project "Sudoku" (`sudoku-b934f`)** — EXISTS and **the app is now connected to it** (real-project swap, commit `f216c89` — see Auth module build status). Rohan has **Editor + Firebase Admin** access as 1.rohanrsinha@gmail.com (Editor was added 2026-07-09 to supply the `serviceusage.services.use` permission the CLI rules deploy needed). **Firestore DB created: location `nam5` (US multi-region), Standard edition, Native mode — the `nam5` region is PERMANENT/irreversible (now set, no longer a pending choice).** **Blaze** (pay-as-you-go) plan enabled; Auth **Email/Password provider ENABLED** (Email-link/passwordless OFF). Both apps registered — iOS `com.sarus.sudokuApp`, Android `com.sarus.sudoku_app`. Debug builds still run against the local emulator (`.firebaserc` unchanged, defaults to `demo-sudoku-app`); profile/release hit the real project.
 - **AdMob** — account created by Amit; Rohan has Admin access. Apps/ad-units not set up yet (Phase H).
-- **D-U-N-S** — ready for the company. Feeds org-account creation; does NOT by itself confirm the accounts are established / have-published-before, so Decision #3 (closed-test gate) stays OPEN.
+- **D-U-N-S** — ready for the company. Feeds **verified organization** account creation on Play/Apple. **This is what exempts the app from Play's 14-day closed-testing gate** — that gate applies only to *personal* accounts created after Nov 13 2023; DUNS-verified *org* accounts are exempt regardless of account age (see corrected Decision #3). What still needs confirming with Amit: (a) the Play account is actually set up as a verified ORG account (not personal), and (b) Rohan's access/role for compliance forms + submission.
 - **Apple Developer org enrollment** — submitted, verifying (~6 working days).
 - **Google Play org account** — not yet started.
 - **Publishing entity** — "The Golden Girls LLC". Use this exact legal name for App Store / Play seller name and all account consistency.
-- **What this unlocks:** the whole login feature (incl. real email verification once swapped off the emulator to the real project) + the analytics/Crashlytics/real-ad-unit majority of Phase H. Only IAP + store submission wait on Apple/Play verification.
+- **What this unlocks:** the whole login feature (incl. real email verification — now live and verified end-to-end on the real project, 2026-07-09) + the analytics/Crashlytics/real-ad-unit majority of Phase H. Only IAP + store submission wait on Apple/Play verification.
 
 ---
 
@@ -443,7 +443,7 @@ Consolidated here so a cold session knows what exists without re-explaining. Thi
 > Verified against Apple/Google docs as of June 2026; both update periodically — re-confirm at submission time.
 
 ### ⏰ Timeline risk — working assumption
-- **Google Play closed-testing rule:** the 14-day-with-12-testers closed test applies to **new personal** accounts created after Nov 13 2023. **Working assumption: the app publishes under an established (not newly created) company account (The Golden Girls LLC), so this gate does NOT apply.** This is unverified — Rohan to confirm with Amit before submission that the company Play and Apple accounts are established and have published before. Low risk, but if the account turns out to be new, a 14-day delay would land in the final week. Verify early.
+- **Google Play closed-testing rule (reasoning CORRECTED 2026-07-09):** the 14-day-with-12-testers closed test applies **only to PERSONAL developer accounts created after Nov 13 2023**. **DUNS-verified ORGANIZATION accounts are EXEMPT regardless of account age** — so the exemption here is because the app publishes under a verified *org* account (The Golden Girls LLC), NOT because the account is "established" or "has published before" (that earlier framing was factually wrong and is removed). What still needs confirming with Amit before submission: (a) the Play account is actually set up as a **verified ORG account** (not personal) — that's the whole basis of the exemption — and (b) Rohan's access/role (item below). If it turns out to be a personal account, the 14-day gate would apply and could land in the final week, so confirm the org-account setup early.
 - **Access/roles:** confirm whether Rohan is added to the company's Play Console and App Store Connect with a role that can complete the Data Safety form, App Privacy details, signing, and submission — or whether builds are handed to the company to submit. This affects how the compliance prerequisites below get done.
 
 ### Apple App Store prerequisites
@@ -460,7 +460,8 @@ Consolidated here so a cold session knows what exists without re-explaining. Thi
 - **Data Safety form** — mandatory, must match the binary and the privacy policy.
 - **Privacy policy** required to complete the form.
 - HTTPS for all ad/analytics traffic (answer "encrypted in transit" = yes).
-- Target a recent Android API level (confirm current requirement at build time).
+- **Target API level:** new apps must target **API level 36 (Android 16) as of Aug 31 2026** — confirm the Android build targets API 36 (`targetSdkVersion`/`compileSdkVersion` 36). (Was "confirm at build time"; pinned specific from 2026-07-08 research.)
+- **Android Developer Verification** — a separate identity-verification requirement for developers distributing to certified Android devices, rolling out globally through 2027 (distinct from the Play org-account/DUNS check above). Track it — it may add an identity-verification step before/at distribution; confirm status with Amit closer to launch.
 - Account deletion path — accounts now DO exist (auth pulled into Part 1, see "Auth module build status"). This is triggered pre-launch; needs a real deletion path (Auth user + Firestore `users/{uid}` doc) before submission, not deferred. Not yet built — flagged here so it isn't missed.
 - Families policy if children are a target audience (ties to the audience decision above).
 
@@ -495,5 +496,5 @@ If any of these come up, confirm with Rohan before building — they are deliber
 ## Decisions
 1. **Audience:** ✅ RESOLVED — general-audience. Standard AdMob config, no child-directed restrictions.
 2. **Hinted games in stats:** ✅ RESOLVED — count as completion (contributes to success %), excluded from best-time records.
-3. **Company store accounts:** 🟡 WORKING ASSUMPTION — publishes under an established (not newly created) company account, so the 14-day closed test does not apply. Unverified; Rohan to confirm with Amit before submission, plus confirm his access/role for compliance forms and submission.
+3. **Company store accounts:** 🟡 **Reasoning CORRECTED 2026-07-09** — the Play 14-day/12-tester closed-testing gate does NOT apply because the app publishes under a **DUNS-verified ORGANIZATION account** (org accounts are exempt regardless of age; the gate targets only *personal* accounts created after Nov 13 2023). The earlier "established / has-published-before account" reasoning was factually wrong and is removed. Still to confirm with Amit before submission: (a) the Play account is set up as a **verified ORG account** (not personal) — the basis of the exemption — and (b) Rohan's access/role for compliance forms and submission.
 4. **Accounts pulled into Part 1:** ✅ RESOLVED (2026-07-06) — Amit authorized moving account/auth from Part 2 into Part 1. Scope is **auth + profile only**: email/password sign-in (Firebase Auth, no phone/SMS — Amit-approved 2026-07-08 over the originally-specced OTP) and a profile (first name, last name, email, region) written to Firestore `users/{uid}`. **Sharp boundary: this does NOT extend to cloud sync of game state** — stats, settings, and saved-game/resume data stay on-device via the existing `shared_preferences` repositories, untouched by this workstream; cross-device continuity of that data remains Part 2 (OUT OF SCOPE item C, cloud-sync half). `requireAuth` is a single named const, default `true` (mandatory) — **Amit approved this current mandatory approach on 2026-07-08; the flip to `false` stays a live option** he may still invoke pre-launch (see "Auth module build status" below). Region selection and real-Firebase-project wiring are still pending.
