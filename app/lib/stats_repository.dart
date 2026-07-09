@@ -122,4 +122,20 @@ class StatsRepository {
     }
     return result;
   }
+
+  // Wipes every persisted stats record. Used only by account deletion — a
+  // deleted account has no owner to return to, so its stats go with it. (Log
+  // out deliberately does NOT call this: the same person signs back in.)
+  //
+  // Iterates Difficulty.values for both grid sizes rather than the per-size
+  // tier lists above: removing a key that was never written is a harmless
+  // no-op, and this cannot drift if a tier is ever added to a size.
+  Future<void> clearAll() async {
+    final prefs = await SharedPreferences.getInstance();
+    for (final size in const [6, 9]) {
+      for (final d in Difficulty.values) {
+        await prefs.remove(_key(size, d));
+      }
+    }
+  }
 }
