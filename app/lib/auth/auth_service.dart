@@ -40,6 +40,33 @@ class AuthService {
 
   Future<void> signOut() => FirebaseAuth.instance.signOut();
 
+  // Re-verifies the signed-in user's password. Account deletion calls this
+  // unconditionally rather than optimistically deleting and catching
+  // requires-recent-login, so the password prompt is always deliberate.
+  Future<void> reauthenticate(String password) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || user.email == null) {
+      throw const AuthFailure('You are not signed in.');
+    }
+    try {
+      await user.reauthenticateWithCredential(
+        EmailAuthProvider.credential(email: user.email!, password: password),
+      );
+    } on FirebaseAuthException catch (e) {
+      throw AuthFailure(_friendlyMessage(e));
+    }
+  }
+
+  Future<void> deleteAccount() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) throw const AuthFailure('You are not signed in.');
+    try {
+      await user.delete();
+    } on FirebaseAuthException catch (e) {
+      throw AuthFailure(_friendlyMessage(e));
+    }
+  }
+
   Future<void> sendPasswordReset({required String email}) async {
     try {
       await FirebaseAuth.instance.sendPasswordResetEmail(email: email);
@@ -69,6 +96,8 @@ class AuthService {
         return 'Please choose a stronger password.';
       case 'operation-not-allowed':
         return 'Email/password sign-in is not enabled.';
+      case 'requires-recent-login':
+        return 'For your security, please sign in again before deleting your account.';
       case 'too-many-requests':
         return 'Too many attempts. Please try again later.';
       case 'network-request-failed':
