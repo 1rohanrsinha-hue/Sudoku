@@ -2,7 +2,11 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'app_background.dart';
 import 'auth/auth_service.dart';
+import 'auth/profile_service.dart';
+import 'game_state_repository.dart';
+import 'puzzle_pool.dart';
 import 'settings_repository.dart';
+import 'stats_repository.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
@@ -121,6 +125,62 @@ class _SettingsScreenState extends State<SettingsScreen> {
     // its child to LoginScreen underneath. popUntil only clears the routes
     // pushed ABOVE AuthGate (Settings, and GameScreen when in-game) — it does
     // not route to LoginScreen; AuthGate does the swap.
+    navigator.popUntil((r) => r.isFirst);
+  }
+
+  // Deliberately diverges from _logout's Decision #4 boundary: a deleted
+  // account has no owner to return to, so local stats/saved game/puzzle pool
+  // go with it. Cosmetic settings (theme, wallpaper) survive.
+  Future<void> _deleteAccount() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (_) => const _TypedDeleteDialog(),
+    );
+    if (confirmed != true) return;
+    if (!mounted) return;
+
+    // Re-auth is unconditional, never a requires-recent-login recovery. Errors
+    // and retries are handled inside the dialog; it pops true only on success.
+    final reauthed = await showDialog<bool>(
+      context: context,
+      builder: (_) => const _ReauthDialog(),
+    );
+    if (reauthed != true) return;
+    if (!mounted) return;
+
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+    final uid = user.uid;
+    // Both captured before any async gap below.
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+
+    try {
+      // Doc FIRST: the owner-lock rule (request.auth.uid == uid) only permits
+      // this while still authenticated. Auth-first would strand a Firestore
+      // doc that nobody — not even its former owner — could ever delete.
+      await ProfileService().deleteProfile(uid);
+      await AuthService().deleteAccount();
+    } catch (e, st) {
+      debugPrint('Account deletion failed: $e\n$st');
+      if (!mounted) return;
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text("Couldn't complete deletion. Please try again."),
+        ),
+      );
+      return;
+    }
+
+    // Only after the Auth user is gone.
+    await GameStateRepository().clear();
+    await StatsRepository().clearAll();
+    await PuzzlePool().clear();
+
+    if (!mounted) return;
+    // deleteAccount already flipped authStatusNotifier, so AuthGate has swapped
+    // its child to LoginScreen underneath. popUntil only clears the routes
+    // pushed above it — it does not route to LoginScreen.
     navigator.popUntil((r) => r.isFirst);
   }
 
@@ -250,6 +310,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
             label: 'Log out',
             labelColor: const Color(0xFFD32F2F),
             onTap: _logout,
+          ),
+          _Divider(),
+          _ActionTile(
+            label: 'Delete Account',
+            labelColor: const Color(0xFFD32F2F),
+            onTap: _deleteAccount,
           ),
         ],
         const SizedBox(height: 32),
@@ -402,6 +468,203 @@ class _ActionTile extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+// Typed confirmation: the destructive action stays disabled until the user
+// types DELETE exactly (case-sensitive). Pops true only from that button.
+// Stateful because the button's enablement tracks the field, and a bare
+// showDialog builder has no setState to rebuild on change.
+class _TypedDeleteDialog extends StatefulWidget {
+  const _TypedDeleteDialog();
+
+  @override
+  State<_TypedDeleteDialog> createState() => _TypedDeleteDialogState();
+}
+
+class _TypedDeleteDialogState extends State<_TypedDeleteDialog> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  bool get _matches => _controller.text == 'DELETE';
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final wallpaperActive = appWallpaperNotifier.value != AppWallpaper.none;
+    return AlertDialog(
+      backgroundColor: wallpaperActive ? const Color(0xFF2A2A2A) : null,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      title: const Text(
+        'Delete account?',
+        style: TextStyle(fontWeight: FontWeight.w700),
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'This permanently deletes your account and profile. Your statistics, '
+            'saved game, and progress on this device will be erased. This cannot '
+            'be undone.',
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'Type DELETE to confirm.',
+            style: TextStyle(fontSize: 14, color: cs.onSurfaceVariant),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _controller,
+            autocorrect: false,
+            enableSuggestions: false,
+            textCapitalization: TextCapitalization.characters,
+            decoration: const InputDecoration(border: OutlineInputBorder()),
+            onChanged: (_) => setState(() {}),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const Text('Cancel'),
+        ),
+        TextButton(
+          onPressed: _matches ? () => Navigator.of(context).pop(true) : null,
+          style: TextButton.styleFrom(
+            foregroundColor: const Color(0xFFD32F2F),
+          ),
+          child: const Text('Delete'),
+        ),
+      ],
+    );
+  }
+}
+
+// Password re-entry. The retry loop lives HERE, not in the caller: a wrong
+// password or a network failure renders inline and the dialog stays open, so
+// the user retries in place. Only success pops true; Cancel pops null.
+class _ReauthDialog extends StatefulWidget {
+  const _ReauthDialog();
+
+  @override
+  State<_ReauthDialog> createState() => _ReauthDialogState();
+}
+
+class _ReauthDialogState extends State<_ReauthDialog> {
+  final _controller = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  bool get _canSubmit => !_busy && _controller.text.isNotEmpty;
+
+  Future<void> _submit() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    // Captured before the await so no context is reached through the gap.
+    final navigator = Navigator.of(context);
+    try {
+      await AuthService().reauthenticate(_controller.text);
+      if (!mounted) return;
+      navigator.pop(true);
+    } on AuthFailure catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.message;
+        _busy = false;
+      });
+    } catch (e, st) {
+      // Non-AuthFailure (platform/plugin) errors must not strand the spinner.
+      debugPrint('Reauthentication failed: $e\n$st');
+      if (!mounted) return;
+      setState(() {
+        _error = 'Something went wrong. Please try again.';
+        _busy = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final wallpaperActive = appWallpaperNotifier.value != AppWallpaper.none;
+    return AlertDialog(
+      backgroundColor: wallpaperActive ? const Color(0xFF2A2A2A) : null,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      title: const Text(
+        'Confirm your password',
+        style: TextStyle(fontWeight: FontWeight.w700),
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'For your security, re-enter your password to delete your account.',
+            style: TextStyle(fontSize: 14, color: cs.onSurfaceVariant),
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _controller,
+            obscureText: true,
+            enabled: !_busy,
+            autofocus: true,
+            textInputAction: TextInputAction.done,
+            decoration: const InputDecoration(
+              labelText: 'Password',
+              border: OutlineInputBorder(),
+            ),
+            onChanged: (_) => setState(() {}),
+            onSubmitted: (_) {
+              if (_canSubmit) _submit();
+            },
+          ),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text(
+                _error!,
+                style: const TextStyle(
+                  color: Color(0xFFD32F2F),
+                  fontSize: 14,
+                ),
+              ),
+            ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        TextButton(
+          onPressed: _canSubmit ? _submit : null,
+          style: TextButton.styleFrom(
+            foregroundColor: const Color(0xFFD32F2F),
+          ),
+          child: _busy
+              ? const SizedBox(
+                  height: 16,
+                  width: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('Delete account'),
+        ),
+      ],
     );
   }
 }
