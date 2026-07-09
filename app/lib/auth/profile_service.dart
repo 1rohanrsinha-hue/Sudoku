@@ -42,6 +42,14 @@ class ProfileService {
     });
   }
 
+  // Deletes the profile doc. Account deletion calls this BEFORE deleting the
+  // Auth user, while the owner-lock rule (request.auth.uid == uid) still
+  // permits the write — the reverse order would strand a doc no one can ever
+  // delete. Idempotent: Firestore treats deleting a missing doc as success,
+  // so retrying after a partial failure is safe.
+  Future<void> deleteProfile(String uid) =>
+      FirebaseFirestore.instance.collection('users').doc(uid).delete();
+
   // "Complete" = all three fields present and non-empty. A missing doc
   // (doc.data() == null) is the commit-5 partial-failure recovery case —
   // AuthGate routes those users back to profile completion.
