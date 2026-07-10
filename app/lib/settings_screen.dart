@@ -215,6 +215,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
     final cs = Theme.of(context).colorScheme;
+    final user = FirebaseAuth.instance.currentUser;
+    final email = user?.email;
     final list = ListView(
       padding: const EdgeInsets.symmetric(vertical: 8),
       children: [
@@ -294,6 +296,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ],
         const SizedBox(height: 24),
         _SectionHeader('ACCOUNT'),
+        // Read-only: which account am I signed in as. Gate is deliberately
+        // narrower than the Log out / Delete Account gate below — a signed-in
+        // user with no email (impossible today: email/password is the only
+        // provider) hides this row rather than showing a placeholder, and
+        // still sees the action rows.
+        if (email != null && email.isNotEmpty) ...[
+          _InfoTile(label: 'Email', value: email),
+          _Divider(),
+        ],
         _ActionTile(
           label: 'Remove Ads',
           onTap: () => _stubDialog(
@@ -309,7 +320,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         // Only shown when signed in — if requireAuth ever flips to false, a
         // not-signed-in user must not see a Log out row.
-        if (FirebaseAuth.instance.currentUser != null) ...[
+        if (user != null) ...[
           _Divider(),
           _ActionTile(
             label: 'Log out',
@@ -431,6 +442,45 @@ class _SwitchTile extends StatelessWidget {
             value: value,
             onChanged: onChanged,
             activeThumbColor: cs.primary,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// Non-interactive label + value row. _ActionTile's sibling: same padding and
+// row shape, but no InkWell, no onTap, no chevron. Colors come from the scheme
+// roles (never literals), so light/dark/wallpaper all read correctly.
+class _InfoTile extends StatelessWidget {
+  const _InfoTile({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      child: Row(
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w500,
+              color: cs.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 18, color: cs.onSurface),
+            ),
           ),
         ],
       ),
