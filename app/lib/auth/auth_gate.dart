@@ -39,15 +39,8 @@ class _SignedInGate extends StatefulWidget {
 }
 
 class _SignedInGateState extends State<_SignedInGate> {
-  late Future<bool> _profileCheck;
-
-  @override
-  void initState() {
-    super.initState();
-    _profileCheck = ProfileService().isProfileComplete(
-      FirebaseAuth.instance.currentUser!.uid,
-    );
-  }
+  // Null until the profile read is issued. NOT assigned at mount: see build().
+  Future<bool>? _profileCheck;
 
   void _recheckVerification() => setState(() {});
 
@@ -60,9 +53,27 @@ class _SignedInGateState extends State<_SignedInGate> {
     if (!user.emailVerified) {
       return _EmailVerificationScreen(onVerified: _recheckVerification);
     }
+    // Issued lazily, on the first build where verification passes — NOT at
+    // mount. At signup, signUp() signs the user in before writeProfile()
+    // settles, so this State mounts while unverified AND doc-less; a read
+    // issued in initState would complete false and stay pinned for the
+    // session, routing a complete profile to _ProfileCompletionScreen after
+    // "I've confirmed". The guard above must gate the READ, not just the
+    // FutureBuilder it feeds.
+    //
+    // ??= is load-bearing beyond the fix: the read fires at most once per
+    // session and is never re-issued on later rebuilds. Account deletion's
+    // mid-failure edge depends on that — a doc deleted mid-session must not
+    // hand control to _ProfileCompletionScreen. Do not reassign this field.
+    final check =
+        _profileCheck ??= ProfileService().isProfileComplete(user.uid);
     return FutureBuilder<bool>(
-      future: _profileCheck,
+      future: check,
       builder: (context, snapshot) {
+        // TODO: no hasError branch — a thrown read (offline /
+        // permission-denied) spins forever until restart. Pre-existing; this
+        // change relocates the trigger from app-mount to the "I've confirmed"
+        // tap. Needs a design decision (retry? sign-out?), not a one-liner.
         if (!snapshot.hasData) return const _AuthLoader();
         return snapshot.data!
             ? const SelectionScreen()
