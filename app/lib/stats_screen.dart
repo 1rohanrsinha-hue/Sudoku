@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:engine/engine.dart';
 import 'app_background.dart';
 import 'stats_repository.dart';
+import 'user_scope.dart';
 
 class StatisticsScreen extends StatefulWidget {
   const StatisticsScreen({super.key});
@@ -16,7 +17,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
   @override
   void initState() {
     super.initState();
-    _statsFuture = StatsRepository().getStatsForAll();
+    _statsFuture = StatsRepository(currentUserScope()).getStatsForAll();
   }
 
   @override

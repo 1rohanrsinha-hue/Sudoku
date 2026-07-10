@@ -172,9 +172,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
       return;
     }
 
-    // Only after the Auth user is gone.
-    await GameStateRepository().clear();
-    await StatsRepository().clearAll();
+    // Only after the Auth user is gone. Scoped with the uid CAPTURED ABOVE, not
+    // currentUserScope() — deleteAccount() has already run, so currentUser is
+    // null here and currentUserScope() would resolve to the guest namespace:
+    // it would wipe the guest bucket and orphan this account's data on the
+    // device forever. PuzzlePool is device-global (a perf cache, not account
+    // data) and takes no scope.
+    await GameStateRepository(uid).clear();
+    await StatsRepository(uid).clearAll();
     await PuzzlePool().clear();
 
     if (!mounted) return;

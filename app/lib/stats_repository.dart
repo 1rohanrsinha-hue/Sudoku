@@ -44,10 +44,25 @@ class StatsRecord {
 }
 
 class StatsRepository {
-  // Stable key: sudoku_stats_{gridSize}_{difficultyName}
-  // e.g. sudoku_stats_9_medium, sudoku_stats_6_hard
-  static String _key(int gridSize, Difficulty d) =>
-      'sudoku_stats_${gridSize}_${d.name}';
+  // Scope is a constructor argument, never read from FirebaseAuth here — this
+  // class stays auth-agnostic and testable (construct it with any uid string).
+  // Call sites resolve the scope via currentUserScope() in user_scope.dart.
+  const StatsRepository(this.uid);
+
+  final String uid;
+
+  // Stable key: sudoku_stats_{uid}_{gridSize}_{difficultyName}
+  // e.g. sudoku_stats_abc123_9_medium, sudoku_stats_guest_6_hard
+  //
+  // Stats are account-owned, so the key is namespaced by uid: two accounts on
+  // one device each keep their own stats, and signing into either shows that
+  // account's data. Still 100% on-device — this is key construction, not sync.
+  //
+  // Every read, write, and removal in this class routes through here, so no
+  // path can miss the namespace. Pre-namespacing keys (sudoku_stats_9_medium)
+  // are deliberately NOT migrated — pre-launch, all such data is throwaway.
+  String _key(int gridSize, Difficulty d) =>
+      'sudoku_stats_${uid}_${gridSize}_${d.name}';
 
   Future<StatsRecord> _load(SharedPreferences prefs, int gridSize, Difficulty d) {
     final raw = prefs.getString(_key(gridSize, d));
@@ -123,9 +138,11 @@ class StatsRepository {
     return result;
   }
 
-  // Wipes every persisted stats record. Used only by account deletion — a
-  // deleted account has no owner to return to, so its stats go with it. (Log
-  // out deliberately does NOT call this: the same person signs back in.)
+  // Wipes every stats record for THIS instance's uid — all tiers, both grid
+  // sizes, one account. Other accounts' stats on the same device are untouched.
+  // Used only by account deletion: a deleted account has no owner to return to,
+  // so its stats go with it. (Log out deliberately does NOT call this: the same
+  // person signs back in.)
   //
   // Iterates Difficulty.values for both grid sizes rather than the per-size
   // tier lists above: removing a key that was never written is a harmless

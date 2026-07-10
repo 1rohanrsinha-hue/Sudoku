@@ -24,6 +24,7 @@ import 'app_theme.dart';
 import 'puzzle_loading.dart';
 import 'puzzle_pool.dart';
 import 'difficulty_parsing.dart';
+import 'user_scope.dart';
 
 final _themeModeNotifier = ValueNotifier<ThemeMode>(ThemeMode.light);
 const _lightControlGray = Color(0xFFD0D0D0);
@@ -207,7 +208,7 @@ class _GameScreenState extends State<GameScreen>
     _config = widget.config;
     if (widget.resumeFrom != null) {
       if (!_restoreFromSnapshot(widget.resumeFrom!)) {
-        unawaited(GameStateRepository().clear());
+        unawaited(GameStateRepository(currentUserScope()).clear());
         _initFresh();
       }
     } else {
@@ -433,7 +434,9 @@ class _GameScreenState extends State<GameScreen>
 
     if (!_gameStarted) {
       _gameStarted = true;
-      StatsRepository().recordGameStarted(_config.size, _difficulty);
+      StatsRepository(
+        currentUserScope(),
+      ).recordGameStarted(_config.size, _difficulty);
     }
     _pushUndo();
     setState(() {
@@ -488,7 +491,7 @@ class _GameScreenState extends State<GameScreen>
     _confettiController.play();
     _stopwatch.stop();
     _ticker?.cancel();
-    unawaited(GameStateRepository().clear());
+    unawaited(GameStateRepository(currentUserScope()).clear());
     if (_soundEnabled) HapticFeedback.mediumImpact();
     // Locals captured before the async gap below.
     final elapsed = _stopwatch.elapsed + _elapsedAtRestore;
@@ -499,12 +502,9 @@ class _GameScreenState extends State<GameScreen>
     // the dialog. isNewBest is computed inside the same !hintUsed block that
     // gates the record write (see StatsRepository), so the label can never
     // disagree with whether a best time was actually stored.
-    final isNewBest = await StatsRepository().recordGameCompleted(
-      gridSize,
-      difficulty,
-      elapsed,
-      hintUsed,
-    );
+    final isNewBest = await StatsRepository(
+      currentUserScope(),
+    ).recordGameCompleted(gridSize, difficulty, elapsed, hintUsed);
     // Async gap above — bail if the screen was torn down during it. (The await
     // also naturally defers the dialog past the current build frame, so the
     // old addPostFrameCallback is no longer needed.)
@@ -594,7 +594,7 @@ class _GameScreenState extends State<GameScreen>
     _failed = true;
     _stopwatch.stop();
     _ticker?.cancel();
-    unawaited(GameStateRepository().clear());
+    unawaited(GameStateRepository(currentUserScope()).clear());
     if (_soundEnabled) HapticFeedback.mediumImpact();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _showGameOverDialog();
@@ -730,7 +730,7 @@ class _GameScreenState extends State<GameScreen>
     // new one — guards against orphaned timers regardless of prior pause state.
     _ticker?.cancel();
     _ticker = null;
-    unawaited(GameStateRepository().clear());
+    unawaited(GameStateRepository(currentUserScope()).clear());
     _stopwatch
       ..stop()
       ..reset()
@@ -766,7 +766,7 @@ class _GameScreenState extends State<GameScreen>
   void _saveGame() {
     if (_completed || _failed) return;
     unawaited(
-      GameStateRepository().save(
+      GameStateRepository(currentUserScope()).save(
         PersistedGameState(
           gridSize: _config.size,
           board: List.generate(
@@ -845,7 +845,7 @@ class _GameScreenState extends State<GameScreen>
       ),
     ).then((confirmed) {
       if (confirmed == true && mounted) {
-        unawaited(GameStateRepository().clear());
+        unawaited(GameStateRepository(currentUserScope()).clear());
         Navigator.popUntil(context, (r) => r.isFirst);
       }
     });
@@ -1862,7 +1862,7 @@ class _SelectionScreenState extends State<SelectionScreen> {
   }
 
   void _reloadSavedGame() {
-    GameStateRepository().load().then((s) {
+    GameStateRepository(currentUserScope()).load().then((s) {
       if (mounted) setState(() => _savedGame = s);
     });
   }
@@ -1886,7 +1886,7 @@ class _SelectionScreenState extends State<SelectionScreen> {
     if (_starting) return;
     final config = _gridSize == 9 ? GridConfig.classic9() : GridConfig.six();
     final target = _difficulty;
-    unawaited(GameStateRepository().clear());
+    unawaited(GameStateRepository(currentUserScope()).clear());
 
     setState(() => _starting = true);
 
@@ -1992,7 +1992,7 @@ class _SelectionScreenState extends State<SelectionScreen> {
         : GridConfig.six();
     final diff = parseDifficulty(saved.targetDifficulty);
     if (diff == null) {
-      unawaited(GameStateRepository().clear());
+      unawaited(GameStateRepository(currentUserScope()).clear());
       setState(() => _savedGame = null);
       return;
     }
