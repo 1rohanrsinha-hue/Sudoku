@@ -1,0 +1,4 @@
+# Firebase Hosting deploy cache
+.firebase/
+
+.DS_Store

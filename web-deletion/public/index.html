@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Delete your Splendid Sudoku account</title>
+<style>
+  :root {
+    --bg: #f5f5f7;
+    --card: #ffffff;
+    --text: #1a1a1a;
+    --muted: #5f6368;
+    --border: #d8dade;
+    --danger: #d32f2f;
+    --accent: #1a1a2e;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121216;
+      --card: #1e1e24;
+      --text: #f2f2f4;
+      --muted: #a3a6ad;
+      --border: #35353d;
+      --accent: #e8e8ee;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 32px 16px 64px;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  main {
+    width: 100%;
+    max-width: 440px;
+  }
+  .brand {
+    text-align: center;
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 3px;
+    color: var(--muted);
+    margin-bottom: 24px;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 24px;
+  }
+  h1 { font-size: 22px; font-weight: 700; margin: 0 0 12px; }
+  p { margin: 0 0 16px; }
+  .muted { color: var(--muted); font-size: 14px; }
+  label {
+    display: block;
+    font-size: 14px;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+  input {
+    width: 100%;
+    padding: 11px 12px;
+    margin-bottom: 16px;
+    font-size: 16px;
+    color: var(--text);
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+  input:focus { outline: 2px solid var(--muted); outline-offset: -1px; }
+  button {
+    width: 100%;
+    padding: 12px;
+    font-size: 16px;
+    font-weight: 600;
+    border: 0;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .primary { background: var(--accent); color: var(--card); }
+  .destructive { background: var(--danger); color: #fff; }
+  .link {
+    background: none;
+    color: var(--muted);
+    font-weight: 500;
+    margin-top: 10px;
+    text-decoration: underline;
+  }
+  .error {
+    color: var(--danger);
+    font-size: 14px;
+    margin: -4px 0 14px;
+    min-height: 1px;
+  }
+  .account {
+    font-size: 14px;
+    padding: 10px 12px;
+    margin-bottom: 16px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    word-break: break-all;
+  }
+  .account strong { font-weight: 600; }
+  ul { margin: 0 0 16px; padding-left: 20px; }
+  li { margin-bottom: 4px; }
+  .warn { color: var(--danger); font-weight: 600; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div class="brand">SPLENDID SUDOKU</div>
+
+  <!-- Step 1 — sign in. On the web there is no existing session, so signing in
+       IS the authentication (the app's separate re-auth step has no analogue). -->
+  <section id="step-signin" class="card">
+    <h1>Delete your account</h1>
+    <p>Sign in to permanently delete your <strong>Splendid Sudoku</strong> account and the profile data stored with it.</p>
+    <p class="muted">This cannot be undone.</p>
+    <form id="signin-form" novalidate>
+      <label for="email">Email</label>
+      <input id="email" type="email" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" required>
+      <label for="password">Password</label>
+      <input id="password" type="password" autocomplete="current-password" required>
+      <div id="signin-error" class="error" role="alert" aria-live="polite"></div>
+      <button id="signin-button" class="primary" type="submit">Sign in</button>
+    </form>
+  </section>
+
+  <!-- Step 2 — typed confirmation, revealed only after a successful sign-in. -->
+  <section id="step-confirm" class="card" hidden>
+    <h1>Confirm deletion</h1>
+    <div class="account">Signed in as <strong id="signed-in-email"></strong></div>
+    <p>Deleting this account permanently removes:</p>
+    <ul>
+      <li>Your <strong>Splendid Sudoku</strong> account and sign-in</li>
+      <li>Your stored profile — first name, last name, email, and region</li>
+    </ul>
+    <p class="warn">This is permanent and cannot be undone.</p>
+    <form id="confirm-form" novalidate>
+      <label for="confirm-input">Type DELETE to confirm.</label>
+      <input id="confirm-input" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <div id="confirm-error" class="error" role="alert" aria-live="polite"></div>
+      <button id="delete-button" class="destructive" type="submit" disabled>Delete my account</button>
+    </form>
+    <button id="cancel-button" class="link" type="button">Cancel and sign out</button>
+  </section>
+
+  <!-- Step 3 — terminal success state. No auto-redirect. -->
+  <section id="step-done" class="card" hidden>
+    <h1>Account deleted</h1>
+    <p>Your <strong>Splendid Sudoku</strong> account and profile data have been permanently deleted.</p>
+    <p class="muted">You can install the app and create a new account at any time.</p>
+  </section>
+</main>
+
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-app.js';
+import {
+  getAuth,
+  setPersistence,
+  inMemoryPersistence,
+  signInWithEmailAndPassword,
+  signOut,
+  deleteUser,
+} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-auth.js';
+import {
+  getFirestore,
+  doc,
+  deleteDoc,
+} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-firestore.js';
+
+// The real sudoku-b934f web config. These values are public by design; they are
+// not secrets. The Firestore owner-lock rule (request.auth.uid == uid) is the
+// real enforcement boundary.
+//
+// Deliberately six keys only. The console's snippet also offers measurementId,
+// which pairs with getAnalytics — this page has no analytics purpose, so
+// neither is present and firebase-analytics.js is never imported.
+const firebaseConfig = {
+  apiKey: 'AIzaSyBq0R3luG99sXLWQt5Sf-fCFVjHxKpOGJU',
+  authDomain: 'sudoku-b934f.firebaseapp.com',
+  projectId: 'sudoku-b934f',
+  storageBucket: 'sudoku-b934f.firebasestorage.app',
+  messagingSenderId: '13878342611',
+  appId: '1:13878342611:web:0c5eabfe9fb374608af526',
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+// The session must not outlive the tab. Firebase's web default is
+// browserLocalPersistence (IndexedDB), which would leave a signed-in session
+// behind if someone opened this deletion page and abandoned it mid-flow.
+setPersistence(auth, inMemoryPersistence);
+
+const steps = {
+  signin: document.getElementById('step-signin'),
+  confirm: document.getElementById('step-confirm'),
+  done: document.getElementById('step-done'),
+};
+
+function showStep(name) {
+  for (const [key, el] of Object.entries(steps)) el.hidden = key !== name;
+}
+
+function setError(el, message) {
+  el.textContent = message ?? '';
+}
+
+// Port of AuthService._friendlyMessage (app/lib/auth/auth_service.dart). The
+// JS SDK prefixes codes with 'auth/'; everything else is identical, so no raw
+// Firebase code can ever reach the user. Codes NOT from Firebase Auth (e.g.
+// Firestore's 'permission-denied') must never be routed here — see _deleteAccount.
+function friendlyAuthMessage(error) {
+  const code = String(error?.code ?? '').replace(/^auth\//, '');
+  switch (code) {
+    case 'invalid-email':
+      return 'That email address looks invalid.';
+    case 'user-disabled':
+      return 'This account has been disabled.';
+    // Account-enumeration hygiene: four distinct codes, one message, so the
+    // page can never reveal which email addresses have accounts. The JS SDK
+    // has emitted 'invalid-login-credentials' where the Dart plugin gives
+    // 'invalid-credential' — both collapse here, so version skew leaks nothing.
+    case 'user-not-found':
+    case 'wrong-password':
+    case 'invalid-credential':
+    case 'invalid-login-credentials':
+      return 'Incorrect email or password.';
+    // Deliberately worded for the web, unlike the app's copy ("sign in again
+    // before deleting your account"), which is nonsense on a page where
+    // signing in IS the flow.
+    case 'requires-recent-login':
+      return 'Your session expired. Please sign in and try again.';
+    case 'too-many-requests':
+      return 'Too many attempts. Please try again later.';
+    case 'network-request-failed':
+      return 'Network error. Check your connection and try again.';
+    default:
+      return 'Something went wrong. Please try again.';
+  }
+}
+
+const signinForm = document.getElementById('signin-form');
+const signinButton = document.getElementById('signin-button');
+const signinError = document.getElementById('signin-error');
+const emailInput = document.getElementById('email');
+const passwordInput = document.getElementById('password');
+
+signinForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const email = emailInput.value.trim();
+  const password = passwordInput.value;
+  if (!email || !password) return;
+
+  signinButton.disabled = true;
+  signinButton.textContent = 'Signing in…';
+  setError(signinError, null);
+
+  try {
+    const credential = await signInWithEmailAndPassword(auth, email, password);
+    // Deletion is deliberately NOT gated on emailVerified. Both stores require
+    // account deletion to be reachable; the Firestore rule does not demand
+    // verification, and gating it would strand exactly the users the
+    // requirement exists to protect.
+    document.getElementById('signed-in-email').textContent = credential.user.email ?? email;
+    passwordInput.value = '';
+    showStep('confirm');
+  } catch (error) {
+    // Error renders inline and the form stays usable — retry in place, no page
+    // reset. Mirrors _ReauthDialogState._submit's dialog-stays-open behavior.
+    console.error('Sign-in failed:', error);
+    setError(signinError, friendlyAuthMessage(error));
+  } finally {
+    signinButton.disabled = false;
+    signinButton.textContent = 'Sign in';
+  }
+});
+
+const confirmForm = document.getElementById('confirm-form');
+const confirmInput = document.getElementById('confirm-input');
+const confirmError = document.getElementById('confirm-error');
+const deleteButton = document.getElementById('delete-button');
+const cancelButton = document.getElementById('cancel-button');
+
+// Exact, case-sensitive match — the same gate as _TypedDeleteDialog._matches.
+// autocorrect/autocapitalize/spellcheck are off so the platform cannot silently
+// mangle the token into something that passes or fails by accident.
+confirmInput.addEventListener('input', () => {
+  deleteButton.disabled = confirmInput.value !== 'DELETE';
+});
+
+confirmForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (confirmInput.value !== 'DELETE') return;
+
+  const user = auth.currentUser;
+  if (!user) {
+    setError(confirmError, 'Your session expired. Please sign in and try again.');
+    showStep('signin');
+    return;
+  }
+  const uid = user.uid; // captured before any await
+
+  deleteButton.disabled = true;
+  deleteButton.textContent = 'Deleting…';
+  cancelButton.disabled = true;
+  setError(confirmError, null);
+
+  try {
+    // Doc FIRST, then the Auth user. The owner-lock rule
+    // (request.auth.uid == uid) only permits the doc delete while still
+    // authenticated; deleting the Auth user first would strand a Firestore doc
+    // that nobody — not even its former owner — could ever remove.
+    //
+    // Idempotent by design: deleteDoc on an absent doc is a no-op, not an
+    // error. That is what makes the recovery path work — if a previous attempt
+    // deleted the doc but failed to delete the Auth user (and the user closed
+    // the tab), signing back in and retrying deletes nothing, then succeeds at
+    // deleteUser and lands on the success state. Do not add an existence check.
+    await deleteDoc(doc(db, 'users', uid));
+    await deleteUser(user);
+    showStep('done');
+  } catch (error) {
+    // This catch is deliberately NOT friendlyAuthMessage. deleteDoc throws
+    // Firestore codes ('permission-denied', 'unavailable') from a different
+    // namespace with no 'auth/' prefix — routing them through the auth switch
+    // would silently produce the generic default while appearing to handle
+    // them. One honest generic message, and the real error logged rather than
+    // swallowed (the anti-silent-swallow reasoning of app commit d29b995).
+    console.error('Account deletion failed:', error);
+    setError(confirmError, "Couldn't complete deletion. Please try again.");
+    deleteButton.disabled = false;
+    deleteButton.textContent = 'Delete my account';
+    cancelButton.disabled = false;
+  }
+});
+
+cancelButton.addEventListener('click', async () => {
+  try {
+    await signOut(auth);
+  } catch (error) {
+    console.error('Sign-out failed:', error);
+  }
+  confirmInput.value = '';
+  deleteButton.disabled = true;
+  setError(confirmError, null);
+  setError(signinError, null);
+  showStep('signin');
+});
+</script>
+</body>
+</html>
