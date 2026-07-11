@@ -131,7 +131,9 @@ void main() {
       ],
       elapsedMs: 73561,
       mistakeCount: 2,
+      mistakeLimit: 5,
       hintCount: 1,
+      hintBudget: 4,
       hintUsed: true,
       gameStarted: true,
       targetDifficulty: 'medium',
@@ -151,7 +153,9 @@ void main() {
     expect(decoded.gridSize, 9);
     expect(decoded.elapsedMs, 73561);
     expect(decoded.mistakeCount, 2);
+    expect(decoded.mistakeLimit, 5);
     expect(decoded.hintCount, 1);
+    expect(decoded.hintBudget, 4);
     expect(decoded.hintUsed, isTrue);
     expect(decoded.gameStarted, isTrue);
     expect(decoded.targetDifficulty, 'medium');
@@ -295,7 +299,7 @@ void main() {
     // Missing required key: board absent.
     expect(
       PersistedGameState.fromJson({
-        'v': 2,
+        'v': 3,
         'gridSize': 9,
         // board intentionally omitted
         'solution': List<int>.filled(81, 1),
@@ -319,7 +323,7 @@ void main() {
     // Missing required bool: hintUsed absent (cast to bool throws).
     expect(
       PersistedGameState.fromJson({
-        'v': 2,
+        'v': 3,
         'gridSize': 9,
         'board': List<int>.filled(81, 0),
         'solution': List<int>.filled(81, 1),

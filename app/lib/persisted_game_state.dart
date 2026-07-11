@@ -50,8 +50,19 @@ class PersistedSnapshot {
   }
 }
 
+// Any absent or out-of-range persisted budget snaps to 3 — corruption guard for
+// a valid v3 payload, NOT a migration path (pre-v3 saves are hard-discarded by
+// the version gate in fromJson). Mirrors SettingsRepository._clampBudget.
+int _clampBudgetField(dynamic raw) {
+  final v = (raw as num?)?.toInt();
+  return (v != null && v >= 3 && v <= 6) ? v : 3;
+}
+
 class PersistedGameState {
-  static const _schemaVersion = 2;
+  // v3 (from v2): added hintBudget + mistakeLimit (the game's configured
+  // budgets, so a resumed game keeps the budget it STARTED with). Pre-v3 saves
+  // are discarded, not migrated — see fromJson's version gate.
+  static const _schemaVersion = 3;
 
   final int gridSize;
   final List<int> board;              // flat row-major, 0 = empty
@@ -62,7 +73,9 @@ class PersistedGameState {
   final List<PersistedSnapshot> redo;
   final int elapsedMs;
   final int mistakeCount;
-  final int hintCount;
+  final int mistakeLimit;             // the game's configured mistake limit (v3)
+  final int hintCount;                // hints REMAINING (legacy JSON key 'hints'; rename to 'hintsRemaining' deferred to Phase H)
+  final int hintBudget;               // the game's configured starting hint budget (v3)
   final bool hintUsed;
   final bool gameStarted;
   final String targetDifficulty;      // Difficulty.name; required for 6×6 label
@@ -79,7 +92,9 @@ class PersistedGameState {
     required this.redo,
     required this.elapsedMs,
     required this.mistakeCount,
+    required this.mistakeLimit,
     required this.hintCount,
+    required this.hintBudget,
     required this.hintUsed,
     required this.gameStarted,
     required this.targetDifficulty,
@@ -98,7 +113,9 @@ class PersistedGameState {
         'redo': redo.map((s) => s.toJson()).toList(),
         'elapsedMs': elapsedMs,
         'mistakes': mistakeCount,
+        'mistakeLimit': mistakeLimit,
         'hints': hintCount,
+        'hintBudget': hintBudget,
         'hintUsed': hintUsed,
         'gameStarted': gameStarted,
         'targetDifficulty': targetDifficulty,
@@ -151,7 +168,9 @@ class PersistedGameState {
         redo: redo,
         elapsedMs: (json['elapsedMs'] as num).toInt(),
         mistakeCount: (json['mistakes'] as num).toInt(),
+        mistakeLimit: _clampBudgetField(json['mistakeLimit']),
         hintCount: (json['hints'] as num).toInt(),
+        hintBudget: _clampBudgetField(json['hintBudget']),
         hintUsed: json['hintUsed'] as bool,
         gameStarted: json['gameStarted'] as bool,
         targetDifficulty: json['targetDifficulty'] as String,

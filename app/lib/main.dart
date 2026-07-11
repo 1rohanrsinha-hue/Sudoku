@@ -149,6 +149,8 @@ class GameScreen extends StatefulWidget {
     required this.targetDifficulty,
     this.resumeFrom,
     this.pregenerated,
+    this.hintBudget = 3,
+    this.mistakeLimit = 3,
   });
 
   final GridConfig config;
@@ -159,6 +161,14 @@ class GameScreen extends StatefulWidget {
   /// puzzle_loading.dart) before this screen was pushed. When present,
   /// _initFresh uses it directly instead of generating synchronously.
   final DifficultyResult? pregenerated;
+
+  /// Budgets for a FRESH game, resolved from settings by the caller
+  /// (SelectionScreen._onPlay) and passed in — NOT read here, since _initFresh
+  /// runs synchronously in initState and would race an async settings load.
+  /// Ignored on the resume path: _restoreFromSnapshot takes both from the
+  /// snapshot so a resumed game keeps the budget it started with.
+  final int hintBudget;
+  final int mistakeLimit;
 
   @override
   State<GameScreen> createState() => _GameScreenState();
@@ -188,7 +198,9 @@ class _GameScreenState extends State<GameScreen>
   final Random _rng = Random();
   final _puzzleService = PuzzleService();
   int _mistakeCount = 0;
+  int _mistakeLimit = 3;
   int _hintsRemaining = 3;
+  int _hintBudget = 3;
   Duration _elapsedAtRestore = Duration.zero;
 
   late Stopwatch _stopwatch;
@@ -270,6 +282,11 @@ class _GameScreenState extends State<GameScreen>
     _puzzle = result.puzzle;
     _solution = result.solution;
     _difficulty = result.actualGrade;
+    // Fresh-game budgets come from the caller (settings-resolved), not read
+    // here — see GameScreen.hintBudget/mistakeLimit.
+    _hintBudget = widget.hintBudget;
+    _mistakeLimit = widget.mistakeLimit;
+    _hintsRemaining = _hintBudget;
     _isGiven = List.generate(
       _config.size,
       (r) => List.generate(_config.size, (c) => !_puzzle.isEmpty(r, c)),
@@ -307,9 +324,14 @@ class _GameScreenState extends State<GameScreen>
       snap.redo.map((s) => _GameSnapshot(s.toBoard(_config), s.toNotes(size))),
     );
     _mistakeCount = snap.mistakeCount;
-    // TODO(Phase H): rename persisted key hintCount -> hintsRemaining (schema v3).
-    // Field is _hintsRemaining but still hydrates from the old key.
+    // TODO(Phase H): rename persisted key hintCount -> hintsRemaining. The key
+    // rename stayed deferred at schema v3 (which added hintBudget/mistakeLimit);
+    // the field is _hintsRemaining but still hydrates from the old 'hints' key.
     _hintsRemaining = snap.hintCount;
+    // Budgets restored FROM THE SNAPSHOT, never re-read from current settings —
+    // a resumed game keeps the budget it started with even if the menu changed.
+    _hintBudget = snap.hintBudget;
+    _mistakeLimit = snap.mistakeLimit;
     _hintUsed = snap.hintUsed;
     _gameStarted = snap.gameStarted;
     _elapsedAtRestore = Duration(milliseconds: snap.elapsedMs);
@@ -590,7 +612,7 @@ class _GameScreenState extends State<GameScreen>
 
   void _checkLoss() {
     if (_failed || _completed) return;
-    if (_mistakeCount < 3) return;
+    if (_mistakeCount < _mistakeLimit) return;
     _failed = true;
     _stopwatch.stop();
     _ticker?.cancel();
@@ -616,7 +638,7 @@ class _GameScreenState extends State<GameScreen>
           style: TextStyle(fontWeight: FontWeight.w700, fontSize: 22),
         ),
         content: Text(
-          'You have made 3 mistakes.',
+          'You have made $_mistakeLimit mistakes.',
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 15, color: cs.onSurfaceVariant),
         ),
@@ -752,7 +774,9 @@ class _GameScreenState extends State<GameScreen>
       _undoStack.clear();
       _redoStack.clear();
       _hintUsed = false;
-      _hintsRemaining = 3;
+      // A reset is a fresh attempt at the SAME puzzle with the SAME budget —
+      // not a settings re-read. _hintBudget/_mistakeLimit are deliberately kept.
+      _hintsRemaining = _hintBudget;
       _mistakeCount = 0;
       _completed = false;
       _failed = false;
@@ -803,7 +827,9 @@ class _GameScreenState extends State<GameScreen>
               .toList(),
           elapsedMs: (_stopwatch.elapsed + _elapsedAtRestore).inMilliseconds,
           mistakeCount: _mistakeCount,
+          mistakeLimit: _mistakeLimit,
           hintCount: _hintsRemaining,
+          hintBudget: _hintBudget,
           hintUsed: _hintUsed,
           gameStarted: _gameStarted,
           targetDifficulty: widget.targetDifficulty.name,
@@ -951,7 +977,9 @@ class _GameScreenState extends State<GameScreen>
                       child: _StatusTable(
                         difficultyLabel: _difficultyLabel,
                         mistakeCount: _mistakeCount,
+                        mistakeLimit: _mistakeLimit,
                         hintsRemaining: _hintsRemaining,
+                        hintBudget: _hintBudget,
                       ),
                     ),
                     const SizedBox(height: 22),
@@ -1561,12 +1589,16 @@ class _StatusTable extends StatelessWidget {
   const _StatusTable({
     required this.difficultyLabel,
     required this.mistakeCount,
+    required this.mistakeLimit,
     required this.hintsRemaining,
+    required this.hintBudget,
   });
 
   final String difficultyLabel;
   final int mistakeCount;
+  final int mistakeLimit;
   final int hintsRemaining;
+  final int hintBudget;
 
   @override
   Widget build(BuildContext context) {
@@ -1576,10 +1608,16 @@ class _StatusTable extends StatelessWidget {
           child: _StatusColumn(label: 'Difficulty', value: difficultyLabel),
         ),
         Expanded(
-          child: _StatusColumn(label: 'Mistakes', value: '$mistakeCount/3'),
+          child: _StatusColumn(
+            label: 'Mistakes',
+            value: '$mistakeCount/$mistakeLimit',
+          ),
         ),
         Expanded(
-          child: _StatusColumn(label: 'Hints', value: '$hintsRemaining/3'),
+          child: _StatusColumn(
+            label: 'Hints',
+            value: '$hintsRemaining/$hintBudget',
+          ),
         ),
       ],
     );
@@ -1891,6 +1929,14 @@ class _SelectionScreenState extends State<SelectionScreen> {
 
     setState(() => _starting = true);
 
+    // Budgets for a FRESH game, resolved ONCE here and threaded into GameScreen
+    // — never read inside GameScreen, whose _initFresh runs synchronously in
+    // initState and would race this async load. The resume path ignores these
+    // and uses the snapshot's budgets instead.
+    final settings = await SettingsRepository().load();
+    final hintBudget = settings.hintCount;
+    final mistakeLimit = settings.mistakeLimit;
+
     // Pool read — slow 9×9 tiers only. A hit needs no generation future and
     // no threshold race at all; a miss (or a non-pooled tier) falls straight
     // through to the existing generate-and-race path below, unchanged.
@@ -1903,7 +1949,14 @@ class _SelectionScreenState extends State<SelectionScreen> {
     if (pooled != null) {
       if (!mounted) return;
       setState(() => _starting = false);
-      await _navigateToGame(context, config, target, pooled);
+      await _navigateToGame(
+        context,
+        config,
+        target,
+        pooled,
+        hintBudget: hintBudget,
+        mistakeLimit: mistakeLimit,
+      );
       _reloadSavedGame();
       _maybeRefillPool(config, target);
       return;
@@ -1928,7 +1981,14 @@ class _SelectionScreenState extends State<SelectionScreen> {
 
     final fast = result;
     if (fast != null) {
-      await _navigateToGame(context, config, target, fast);
+      await _navigateToGame(
+        context,
+        config,
+        target,
+        fast,
+        hintBudget: hintBudget,
+        mistakeLimit: mistakeLimit,
+      );
     } else {
       await Navigator.push(
         context,
@@ -1937,8 +1997,15 @@ class _SelectionScreenState extends State<SelectionScreen> {
             initialFuture: future,
             config: config,
             targetDifficulty: target,
-            onResult: (ctx, r) =>
-                _navigateToGame(ctx, config, target, r, replace: true),
+            onResult: (ctx, r) => _navigateToGame(
+              ctx,
+              config,
+              target,
+              r,
+              replace: true,
+              hintBudget: hintBudget,
+              mistakeLimit: mistakeLimit,
+            ),
           ),
         ),
       );
@@ -1972,12 +2039,16 @@ class _SelectionScreenState extends State<SelectionScreen> {
     Difficulty target,
     DifficultyResult result, {
     bool replace = false,
+    required int hintBudget,
+    required int mistakeLimit,
   }) {
     final route = MaterialPageRoute<void>(
       builder: (_) => GameScreen(
         config: config,
         targetDifficulty: target,
         pregenerated: result,
+        hintBudget: hintBudget,
+        mistakeLimit: mistakeLimit,
       ),
     );
     return replace
