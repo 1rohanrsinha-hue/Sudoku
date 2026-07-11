@@ -2035,8 +2035,9 @@ class _SelectionScreenState extends State<SelectionScreen> {
                               'Splendid Sudoku',
                               maxLines: 1,
                               style: TextStyle(
+                                fontFamily: 'Fraunces',
                                 fontSize: 28,
-                                fontWeight: FontWeight.w800,
+                                fontWeight: FontWeight.w700,
                                 color: cs.onSurface,
                               ),
                             ),

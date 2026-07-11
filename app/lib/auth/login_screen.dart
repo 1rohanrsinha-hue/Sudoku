@@ -170,8 +170,9 @@ class _LoginScreenState extends State<LoginScreen> {
                         'Splendid Sudoku',
                         textAlign: TextAlign.center,
                         style: TextStyle(
+                          fontFamily: 'Fraunces',
                           fontSize: 30,
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w700,
                           letterSpacing: 1,
                           color: cs.onSurface,
                         ),

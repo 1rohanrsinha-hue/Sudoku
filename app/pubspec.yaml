@@ -70,6 +70,16 @@ flutter:
   assets:
     - assets/wallpapers/
 
+  # Brand wordmark only ("Splendid Sudoku" on the login + selection screens).
+  # Single static Bold-700 instance (72pt optical size); the rest of the UI
+  # uses the system font. OFL.txt ships in app/fonts/ for license compliance
+  # (not listed here — it is not a runtime asset).
+  fonts:
+    - family: Fraunces
+      fonts:
+        - asset: fonts/Fraunces_72pt-Bold.ttf
+          weight: 700
+
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images
 
