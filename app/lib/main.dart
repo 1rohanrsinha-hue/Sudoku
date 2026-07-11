@@ -704,6 +704,7 @@ class _GameScreenState extends State<GameScreen>
       context,
       MaterialPageRoute(
         builder: (_) => SettingsScreen(
+          inGame: true,
           onResetGame: _onResetGame,
           onThemeModeChanged: (isDark) {
             _themeModeNotifier.value = isDark
@@ -2061,6 +2062,7 @@ class _SelectionScreenState extends State<SelectionScreen> {
                         context,
                         MaterialPageRoute(
                           builder: (_) => SettingsScreen(
+                            inGame: false,
                             onThemeModeChanged: (isDark) {
                               _themeModeNotifier.value = isDark
                                   ? ThemeMode.dark

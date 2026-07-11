@@ -14,12 +14,19 @@ class SettingsScreen extends StatefulWidget {
     this.onResetGame,
     this.onThemeModeChanged,
     this.onWallpaperChanged,
+    this.inGame = false,
   });
 
   // Non-null only when opened from GameScreen; drives "Reset current game" row.
   final VoidCallback? onResetGame;
   final ValueChanged<bool>? onThemeModeChanged;
   final ValueChanged<AppWallpaper>? onWallpaperChanged;
+
+  // True only when opened from within a game (GameScreen pause → Settings).
+  // Locks the hint/mistake dropdowns so the budget can't change mid-game.
+  // Explicit flag — Settings never reads game state, and this is deliberately
+  // NOT derived from onResetGame.
+  final bool inGame;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -258,6 +265,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         const SizedBox(height: 24),
         _SectionHeader('GAMEPLAY'),
+        _BudgetDropdown(
+          label: 'Number of hints',
+          value: s.hintCount,
+          enabled: !widget.inGame,
+          onChanged: (v) => _update(s.copyWith(hintCount: v)),
+        ),
+        _BudgetDropdown(
+          label: 'Number of mistakes allowed',
+          value: s.mistakeLimit,
+          enabled: !widget.inGame,
+          onChanged: (v) => _update(s.copyWith(mistakeLimit: v)),
+        ),
+        if (widget.inGame)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
+            child: Text(
+              'Finish or abandon your game to change these.',
+              style: TextStyle(fontSize: 14, color: cs.onSurfaceVariant),
+            ),
+          ),
+        _Divider(),
         _SwitchTile(
           label: 'Error highlighting',
           subtitle: 'Show conflicting digits in red',
@@ -365,6 +393,74 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: list,
           ),
         ),
+      ),
+    );
+  }
+}
+
+// Label-left / compact-dropdown-right row for the {3,4,5,6} budget settings.
+// Mirrors the create-account Region dropdown (initialValue, not the deprecated
+// value param; dropdownColor for wallpaper legibility). When disabled the
+// DropdownButtonFormField greys itself via onChanged: null — no manual dimming.
+class _BudgetDropdown extends StatelessWidget {
+  const _BudgetDropdown({
+    required this.label,
+    required this.value,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  final String label;
+  final int value;
+  final bool enabled;
+  final ValueChanged<int> onChanged;
+
+  static const _options = [3, 4, 5, 6];
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final wallpaperActive = appWallpaperNotifier.value != AppWallpaper.none;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w500,
+                color: cs.onSurface,
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          SizedBox(
+            width: 88,
+            child: DropdownButtonFormField<int>(
+              initialValue: value,
+              dropdownColor: wallpaperActive ? const Color(0xFF2A2A2A) : null,
+              decoration: const InputDecoration(
+                border: OutlineInputBorder(),
+                contentPadding: EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                isDense: true,
+              ),
+              items: [
+                for (final n in _options)
+                  DropdownMenuItem(value: n, child: Text('$n')),
+              ],
+              onChanged: enabled
+                  ? (n) {
+                      if (n != null) onChanged(n);
+                    }
+                  : null,
+            ),
+          ),
+        ],
       ),
     );
   }
