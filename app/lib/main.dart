@@ -1178,9 +1178,29 @@ class _GameScreenState extends State<GameScreen>
                             ),
                           ],
                         );
+                        // Erase moved here from the number pad, into the left
+                        // slot that was already sitting empty — freeing the pad
+                        // to be a single row of nine digits. Notes stays in the
+                        // centre slot, so the block's balance is unchanged.
+                        //
+                        // Living in the controls block also means erase now
+                        // picks up the disabled treatment its neighbours have:
+                        // in the pad it was tappable while paused or failed
+                        // (_onErase has no such guard of its own), which was a
+                        // latent gap. Guarded here to match Undo/Redo/Hint.
                         final row2 = Row(
                           children: [
-                            const Expanded(child: SizedBox()),
+                            Expanded(
+                              child: Center(
+                                child: _ControlButton(
+                                  icon: Icons.backspace_outlined,
+                                  label: 'Erase',
+                                  onTap: (_paused || _failed || _completed)
+                                      ? null
+                                      : _onErase,
+                                ),
+                              ),
+                            ),
                             const SizedBox(width: 6),
                             Expanded(
                               child: Center(
@@ -1220,7 +1240,6 @@ class _GameScreenState extends State<GameScreen>
                         final pad = NumberPad(
                           config: _config,
                           onDigit: _onDigit,
-                          onErase: _onErase,
                         );
                         return Padding(
                           padding: const EdgeInsets.fromLTRB(8, 0, 8, 24),
@@ -1818,74 +1837,49 @@ class _NotesToggle extends StatelessWidget {
 // ── Number pad ────────────────────────────────────────────────────────────────
 
 class NumberPad extends StatelessWidget {
-  const NumberPad({
-    super.key,
-    required this.config,
-    required this.onDigit,
-    required this.onErase,
-  });
+  const NumberPad({super.key, required this.config, required this.onDigit});
 
   final GridConfig config;
   final void Function(int digit) onDigit;
-  final VoidCallback onErase;
-
-  Widget _row(List<Widget> items) {
-    return SizedBox(
-      height: 56,
-      child: Row(
-        children: [
-          for (var i = 0; i < items.length; i++) ...[
-            Expanded(child: items[i]),
-            if (i != items.length - 1) const SizedBox(width: 6),
-          ],
-        ],
-      ),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
-    if (config.size == 9) {
-      return Column(
-        children: [
-          _row([
-            for (int d = 1; d <= 5; d++)
-              _PadButton(label: '$d', onTap: () => onDigit(d)),
-          ]),
-          const SizedBox(height: 6),
-          _row([
-            for (int d = 6; d <= 9; d++)
-              _PadButton(label: '$d', onTap: () => onDigit(d)),
-            _PadButton(icon: Icons.backspace_outlined, onTap: onErase),
-          ]),
-        ],
-      );
-    }
+    // One row at BOTH sizes: nine digits at 9×9, six at 6×6. The 9×9 pad used
+    // to be a two-row Column (1–5 / 6–9 + erase) — it was never a wrap that
+    // overflowed, it was laid out that way deliberately, and Amit asked for a
+    // single row of nine.
+    //
+    // Erase is NOT in this pad any more (at either size): nine digits plus
+    // erase is ten buttons, which lands around 24pt each on a small phone —
+    // under Apple's 44pt minimum target. It now sits beside Notes in the
+    // controls block above, which had two empty slots going spare. Keeping 6×6
+    // consistent with 9×9 matters more than leaving it untouched — one erase,
+    // one place, at both sizes.
+    //
+    // Nine across is tight: the gap tightens to 4 at 9×9 (from 6) to buy back
+    // width. Measured worst case on a 375pt screen in wallpaper mode (which
+    // costs the most padding): ~33pt per button against a ~16pt digit glyph.
+    final gap = config.size >= 9 ? 4.0 : 6.0;
     return SizedBox(
       height: 56,
       child: Row(
         children: [
           for (int d = 1; d <= config.size; d++) ...[
-            Expanded(
-              child: _PadButton(label: '$d', onTap: () => onDigit(d)),
-            ),
-            const SizedBox(width: 6),
+            if (d != 1) SizedBox(width: gap),
+            Expanded(child: _PadButton(label: '$d', onTap: () => onDigit(d))),
           ],
-          Expanded(
-            child: _PadButton(icon: Icons.backspace_outlined, onTap: onErase),
-          ),
         ],
       ),
     );
   }
 }
 
+// Digits only. The icon variant went away with erase's move to the controls
+// block — it was the sole caller that ever passed one.
 class _PadButton extends StatelessWidget {
-  const _PadButton({this.label, this.icon, required this.onTap})
-    : assert(label != null || icon != null);
+  const _PadButton({required this.label, required this.onTap});
 
-  final String? label;
-  final IconData? icon;
+  final String label;
   final VoidCallback onTap;
 
   @override
@@ -1894,20 +1888,21 @@ class _PadButton extends StatelessWidget {
     final brightness = Theme.of(context).brightness;
     final isLight = brightness == Brightness.light;
     final fgColor = isLight ? Colors.black : cs.onSurface;
+    // No decoration, by design: these buttons have no fill in any mode today.
+    // Amit's light-grey / action-fill request is DEFERRED and out of scope for
+    // this batch — this change is layout only. Do not add a fill here.
     return GestureDetector(
       onTap: onTap,
       child: Container(
         alignment: Alignment.center,
-        child: label != null
-            ? Text(
-                label!,
-                style: TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.w600,
-                  color: fgColor,
-                ),
-              )
-            : Icon(icon, size: 28, color: fgColor),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 28,
+            fontWeight: FontWeight.w600,
+            color: fgColor,
+          ),
+        ),
       ),
     );
   }
