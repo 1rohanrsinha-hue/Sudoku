@@ -33,6 +33,17 @@ dependencies:
 
   cupertino_icons: ^1.0.8
   shared_preferences: ^2.3.5
+  # Pinned BELOW 6.8.x deliberately: 6.8.0+ requires Flutter >= 3.44.0 and this
+  # project is on 3.41.2. An SDK bump moves analyzer/lint behaviour and native
+  # build config — its own change, not a rider on a cosmetic batch.
+  #
+  # Same major, same API surface: 6.8.0 was Windows C++23 / Android built-in
+  # Kotlin build plumbing and 6.8.1 a StateError + Visual Studio fix — no Dart
+  # API changes. AudioContextConfig(respectSilence:).build(), AssetSource,
+  # ReleaseMode.stop and AudioPlayer.global.setAudioContext all verified present
+  # in the 6.7.1 API docs. The caret allows 6.8.x, so if Flutter is upgraded
+  # later this resolves forward on its own with no code change.
+  audioplayers: ^6.7.1
   firebase_core: ^4.11.0
   firebase_auth: ^6.5.4
   cloud_firestore: ^6.6.0
@@ -69,6 +80,7 @@ flutter:
 
   assets:
     - assets/wallpapers/
+    - assets/sounds/
 
   # Brand wordmark only ("Splendid Sudoku" on the login + selection screens).
   # Single static Bold-700 instance (72pt optical size); the rest of the UI

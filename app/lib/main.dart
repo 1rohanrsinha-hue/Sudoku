@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 import 'dart:ui';
+import 'package:audioplayers/audioplayers.dart';
 import 'package:confetti/confetti.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
@@ -29,6 +30,16 @@ import 'user_scope.dart';
 final _themeModeNotifier = ValueNotifier<ThemeMode>(ThemeMode.light);
 const _lightControlGray = Color(0xFFD0D0D0);
 const _pauseOverlayTint = Color(0x4D000000);
+
+// AssetSource paths are relative to the 'assets/' prefix audioplayers applies,
+// so this resolves to assets/sounds/applause.mp3. The file itself is supplied
+// separately — see assets/sounds/README.md. Until it lands, play() throws and
+// _playApplause swallows it, so the win flow is unaffected.
+const _kApplauseAsset = 'sounds/applause.mp3';
+
+// False only if configuring the silent-switch-respecting audio session failed
+// (see main()). Gates playback: better silent than loud over a muted phone.
+bool _audioSessionReady = true;
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -103,6 +114,29 @@ void main() async {
   // Guarded on firebaseReady since authStateChanges() throws if Firebase
   // never initialized.
   if (firebaseReady) initAuthState();
+
+  // MUST be set before any AudioPlayer is created, and is the whole reason the
+  // win applause honours the iOS silent switch.
+  //
+  // audioplayers defaults to respectSilence: false, which maps to the iOS
+  // AVAudioSession `playback` category — that category deliberately IGNORES the
+  // silent switch, so a muted phone would still clap out loud in a quiet room.
+  // respectSilence: true maps to `ambient` instead: silenced by the hardware
+  // switch, and mixable, so it also stops us from killing whatever music or
+  // podcast the player already had running. Do not "simplify" this away.
+  try {
+    await AudioPlayer.global.setAudioContext(
+      AudioContextConfig(respectSilence: true).build(),
+    );
+  } catch (e, st) {
+    // Non-fatal, and deliberately so: audio is a garnish. If the session can't
+    // be configured we would rather ship a game with no applause than a game
+    // that won't launch — but we must NOT fall through to a default context
+    // that plays through silent mode, so _playApplause stays gated on this
+    // having succeeded.
+    _audioSessionReady = false;
+    debugPrint('Audio session config failed (non-fatal): $e\n$st');
+  }
 
   final settings = await SettingsRepository().load();
   _themeModeNotifier.value = settings.darkMode
@@ -212,6 +246,7 @@ class _GameScreenState extends State<GameScreen>
   late final AnimationController _shakeController;
   late final Animation<double> _shakeAnimation;
   late final ConfettiController _confettiController;
+  late final AudioPlayer _applausePlayer;
   (int, int)? _shakingCell;
 
   @override
@@ -240,6 +275,10 @@ class _GameScreenState extends State<GameScreen>
     _confettiController = ConfettiController(
       duration: const Duration(seconds: 3),
     );
+    // Applause is scoped to the game screen: leaving mid-clap (New Game, or
+    // backing out of a won board) disposes the player and cuts the sound, which
+    // is what you want — it should never outlive the confetti that prompted it.
+    _applausePlayer = AudioPlayer()..setReleaseMode(ReleaseMode.stop);
 
     SettingsRepository().load().then((s) {
       if (mounted) {
@@ -260,6 +299,7 @@ class _GameScreenState extends State<GameScreen>
     _ticker?.cancel();
     _shakeController.dispose();
     _confettiController.dispose();
+    unawaited(_applausePlayer.dispose());
     super.dispose();
   }
 
@@ -503,6 +543,19 @@ class _GameScreenState extends State<GameScreen>
     return n[0].toUpperCase() + n.substring(1);
   }
 
+  // Deliberately swallows everything. A missing asset (it isn't checked in yet),
+  // a codec failure, an audio session another app is hogging — none of that is
+  // allowed to interrupt a win. The player has just solved the puzzle; the game
+  // must celebrate regardless of whether the speaker cooperates.
+  Future<void> _playApplause() async {
+    if (!_audioSessionReady) return;
+    try {
+      await _applausePlayer.play(AssetSource(_kApplauseAsset));
+    } catch (e, st) {
+      debugPrint('Applause playback failed (non-fatal): $e\n$st');
+    }
+  }
+
   Future<void> _checkWin() async {
     if (_completed || _failed) return;
     if (!_puzzle.isSolved) return;
@@ -514,7 +567,13 @@ class _GameScreenState extends State<GameScreen>
     _stopwatch.stop();
     _ticker?.cancel();
     unawaited(GameStateRepository(currentUserScope()).clear());
-    if (_soundEnabled) HapticFeedback.mediumImpact();
+    if (_soundEnabled) {
+      HapticFeedback.mediumImpact();
+      // Fired here, alongside play(), so the applause and the confetti start on
+      // the same frame — the clip is cut to the controller's 3s duration rather
+      // than stopped on a second timer.
+      unawaited(_playApplause());
+    }
     // Locals captured before the async gap below.
     final elapsed = _stopwatch.elapsed + _elapsedAtRestore;
     final hintUsed = _hintUsed;

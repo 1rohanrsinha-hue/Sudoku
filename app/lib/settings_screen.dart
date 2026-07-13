@@ -307,9 +307,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
           onChanged: (v) => _update(s.copyWith(sameNumberHighlight: v)),
         ),
         _Divider(),
+        // One flag covers audio AND haptics (see soundEnabled in
+        // SettingsRepository) — it predates the applause and already gated the
+        // haptics, so adding sound needed no new setting and no schema bump.
+        // Only the subtitle changed, to stop under-describing what it mutes.
         _SwitchTile(
           label: 'Sound & vibration',
-          subtitle: 'Haptic feedback on digit entry and win',
+          subtitle: 'Applause on a win, haptic feedback on digit entry',
           value: s.soundEnabled,
           onChanged: (v) => _update(s.copyWith(soundEnabled: v)),
         ),
