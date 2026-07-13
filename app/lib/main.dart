@@ -218,6 +218,19 @@ class _GameScreenState extends State<GameScreen>
   (int, int)? _selected;
   bool _notesMode = false;
   bool _sameNumberHighlight = true;
+  // DEAD as of the hinted-best-time change: hints no longer disqualify a solve,
+  // so nothing READS this any more. It is still set by _onHint, cleared by
+  // _onResetGame, and round-tripped through PersistedGameState.hintUsed.
+  //
+  // Kept deliberately rather than deleted. Removing it would drop a field from
+  // the saved-game schema, forcing v3 → v4, and that version gate HARD-DISCARDS
+  // existing saves — anyone mid-game on the previous build would lose it on
+  // upgrade. Not worth it for a dead bool.
+  //
+  // TODO(phase-h): delete _hintUsed and PersistedGameState.hintUsed together,
+  // as part of a schema bump that is happening anyway (the 'hints' →
+  // 'hintsRemaining' key rename is already parked there). See CLAUDE.md open
+  // items.
   bool _hintUsed = false;
   bool _timerVisible = true;
   bool _completed = false;
@@ -576,16 +589,18 @@ class _GameScreenState extends State<GameScreen>
     }
     // Locals captured before the async gap below.
     final elapsed = _stopwatch.elapsed + _elapsedAtRestore;
-    final hintUsed = _hintUsed;
     final difficulty = _difficulty;
     final gridSize = _config.size;
     // Fast local shared_preferences read+write — no perceptible delay before
-    // the dialog. isNewBest is computed inside the same !hintUsed block that
-    // gates the record write (see StatsRepository), so the label can never
-    // disagree with whether a best time was actually stored.
+    // the dialog. isNewBest is computed where the record is written (see
+    // StatsRepository), so the label can never disagree with whether a best
+    // time was actually stored.
+    //
+    // Hints no longer disqualify a solve: _hintUsed is deliberately NOT passed
+    // any more. Every completion competes for the best time.
     final isNewBest = await StatsRepository(
       currentUserScope(),
-    ).recordGameCompleted(gridSize, difficulty, elapsed, hintUsed);
+    ).recordGameCompleted(gridSize, difficulty, elapsed);
     // Async gap above — bail if the screen was torn down during it. (The await
     // also naturally defers the dialog past the current build frame, so the
     // old addPostFrameCallback is no longer needed.)

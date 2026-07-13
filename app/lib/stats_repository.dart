@@ -11,7 +11,7 @@ class StatsRecord {
 
   final int gamesStarted;
   final int gamesCompleted;
-  final int? bestTimeSecs; // null = no hint-free completion recorded yet
+  final int? bestTimeSecs; // null = no completion recorded yet
 
   StatsRecord copyWith({
     int? gamesStarted,
@@ -83,22 +83,30 @@ class StatsRepository {
     await _save(prefs, gridSize, d, record.copyWith(gamesStarted: record.gamesStarted + 1));
   }
 
-  // Returns true iff this completion set a NEW best time — computed inside the
-  // same !hintUsed block that gates the bestTimeSecs write, so a caller's "New
-  // best!" label can never disagree with whether a record was actually stored.
-  // A hinted game returns false unconditionally, even if it was the fastest.
+  // Returns true iff this completion set a NEW best time — computed in the same
+  // place that writes bestTimeSecs, so a caller's "New best!" label can never
+  // disagree with whether a record was actually stored.
+  //
+  // EVERY completion is eligible for a best time, hinted or not. This reverses
+  // the original rule (hints disqualified a solve) at Amit's request — see
+  // Decisions #2 in CLAUDE.md. There is deliberately ONE best time: no separate
+  // hint-free record, no asterisk, no hint flag stored beside the time.
+  //
+  // Note for anyone reading old data: best times recorded BEFORE this change
+  // were set under the hint-free rule, and hinted solves from back then were
+  // never written and cannot be recovered. The new rule applies going forward
+  // only. The stored shape ({s,c,b}) is unchanged, so there is nothing to
+  // migrate.
   Future<bool> recordGameCompleted(
-      int gridSize, Difficulty d, Duration elapsed, bool hintUsed) async {
+      int gridSize, Difficulty d, Duration elapsed) async {
     final prefs = await SharedPreferences.getInstance();
     final record = await _load(prefs, gridSize, d);
     final secs = elapsed.inSeconds;
     int? newBest = record.bestTimeSecs;
     var isNewBest = false;
-    if (!hintUsed) {
-      if (newBest == null || secs < newBest) {
-        newBest = secs;
-        isNewBest = true;
-      }
+    if (newBest == null || secs < newBest) {
+      newBest = secs;
+      isNewBest = true;
     }
     await _save(
       prefs,
