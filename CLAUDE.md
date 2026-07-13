@@ -103,6 +103,7 @@ history folded in). Latest: `2370fdb` (background-isolate generation + loading s
 **Open threads:**
 - ~~**In-game exit / new-game affordance:**~~ ✅ RESOLVED in Phase F — explicit `×` exit button with abandon confirm.
 - ~~**Auto-save & resume (Phase G):**~~ ✅ RESOLVED — see Phase G COMPLETE above.
+- **PROPOSED follow-up — cache profile-completeness locally per-uid** to remove the cold-launch network dependency and delete the launch spinner. Today every launch of a signed-in user blocks routing on a Firestore `users/{uid}` read (`_SignedInGate`), because that read is what decides SelectionScreen vs profile completion; the welcome screen now covers the wait, but the dependency is still there. Caching "profile complete" in a per-uid `shared_preferences` key (account-scoped, same pattern as stats/settings) would make cold relaunch fully offline and let a timed-out read proceed safely. **Deliberately NOT done in the welcome-screen batch** (2026-07-13): it adds a new persisted key and a cache-invalidation surface (stale "complete" flag, server-side doc deletion) — that is a feature with its own correctness questions, not a cosmetic change, and it gets its own commit and its own thinking. Until then, an errored profile read still holds the welcome screen until restart (the pre-existing no-`hasError`-branch TODO in `auth_gate.dart`).
 
 ### Phase H — ACTIVE / NEXT (AdMob, IAP, consent, analytics)
 
