@@ -32,6 +32,13 @@ final _themeModeNotifier = ValueNotifier<ThemeMode>(ThemeMode.light);
 const _lightControlGray = Color(0xFFD0D0D0);
 const _pauseOverlayTint = Color(0x4D000000);
 
+// Cap on the debug-only Auth emulator attach in main(). Generous on purpose: a
+// reachable emulator attaches in milliseconds, so this only ever elapses when
+// the emulator is unreachable — and there it is a launch delay, not a launch
+// failure, which is the entire point. See the attach site for why a plain
+// try/catch does not cover this.
+const _kEmulatorAttachTimeout = Duration(seconds: 5);
+
 // AssetSource paths are relative to the 'assets/' prefix audioplayers applies,
 // so this resolves to assets/sounds/applause.mp3. The file itself is supplied
 // separately — see assets/sounds/README.md. Until it lands, play() throws and
@@ -103,8 +110,41 @@ void main() async {
 
   if (firebaseReady && kDebugMode) {
     try {
-      await FirebaseAuth.instance.useAuthEmulator(emulatorHost, 9099);
+      // Firestore FIRST: useFirestoreEmulator is synchronous — it only writes
+      // settings, it cannot block — so doing it here keeps Firestore pointed at
+      // the emulator even when the Auth attach below times out.
       FirebaseFirestore.instance.useFirestoreEmulator(emulatorHost, 8080);
+      // useAuthEmulator's await is a genuine launch hazard, and the try/catch
+      // wrapping it does NOT cover the failure that actually happens: when the
+      // emulator refuses the connection, the native call HANGS rather than
+      // throwing, and a hang is not a throw. main() then never returns, runApp
+      // is never called, and you get a bare black activity with no Flutter
+      // frame and no error in the log — no wallpaper, no splash, nothing.
+      //
+      // Seen for real on the Android emulator: the Firebase emulators default
+      // to binding localhost, the Android emulator reaches the host Mac via
+      // 10.0.2.2, and a loopback-bound service refuses that as an external
+      // connection. (Fixed properly by "host": "0.0.0.0" in firebase.json —
+      // this timeout is the belt to that braces.) It also fires for the much
+      // more ordinary case of simply forgetting to start the emulators.
+      //
+      // The timeout degrades that to "Firebase unreachable, app still
+      // launches": AuthGate falls through to LoginScreen and sign-in fails with
+      // a visible network error, which is a debuggable state. Timing out does
+      // not cancel the underlying native call — it abandons it — but a late
+      // completion lands on an already-completed future and is discarded, so
+      // there is no unhandled-error path here.
+      //
+      // Debug-only: release never attaches an emulator at all.
+      await FirebaseAuth.instance
+          .useAuthEmulator(emulatorHost, 9099)
+          .timeout(_kEmulatorAttachTimeout);
+    } on TimeoutException catch (e, st) {
+      debugPrint(
+        'Firebase Auth emulator attach timed out after '
+        '${_kEmulatorAttachTimeout.inSeconds}s — is the emulator running, and '
+        'is it bound to 0.0.0.0? Continuing without it (non-fatal): $e\n$st',
+      );
     } catch (e, st) {
       debugPrint('Firebase emulator connect failed (non-fatal): $e\n$st');
     }
