@@ -44,10 +44,32 @@ Two Claude sessions run this project and are never merged. A **PLANNING session 
 - **Run `flutter test`** when touching anything the suite at `app/test/` covers (notably `persisted_game_state_test.dart`).
 - **NEVER run `dart format`.** It reflows the committed short-style code into tall-style and churns whole files. Hand-indent instead.
 
-### Device verification
+### Device verification — iOS
 
 - **Simulator for debug builds.** Physical-device *debug* builds crash on the iOS 26 JIT bug (see the Known limitation under Auth module build status) — this is a Flutter/Dart-VM tooling bug, not our code.
 - **Profile mode for on-device testing.** Release builds are AOT and share the profile-mode code path.
+
+### Device verification — Android
+
+**Android must be TESTED, not assumed.** This ships to two stores, and until 2026-07-13 every device rule in this file was iOS-shaped. The first real Android emulator run surfaced **three separate Android-only bugs, none of them visible from iOS**, all of which had been latent for months (`8694745`, `7b329cc`, `d82aada`). A feature working on the iOS simulator says nothing about Android. Run it.
+
+**Getting a debug build to talk to the emulators:**
+
+- The Firebase emulators must be bound to **`0.0.0.0`** (set in `app/firebase.json`). They default to `localhost`, and the Android emulator reaches the host Mac via `10.0.2.2` — which arrives as an *external* connection that a loopback-bound service refuses. `0.0.0.0` is a superset of loopback, so iOS is unaffected.
+- **Start them from `app/`**, not the repo root — that is where `firebase.json` lives, and `firebase emulators:start` will not pick it up otherwise.
+- **Cleartext HTTP is permitted to `10.0.2.2` in the DEBUG source set only** (`android/app/src/debug/res/xml/network_security_config.xml` + `src/debug/AndroidManifest.xml`). Android blocks cleartext from API 28 and the emulator speaks plain HTTP; without this, sign-in dies with `Cleartext HTTP traffic to 10.0.2.2 not permitted`. **Do NOT hoist it to `src/main` and do NOT use `android:usesCleartextTraffic="true"`** — either applies to RELEASE, which is a security regression and a Play Store flag. Verify after a release build:
+  ```
+  grep -i "cleartext\|networkSecurityConfig" \
+    app/build/app/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml
+  ```
+  Empty output = nothing leaked. (Note the build output is under **`app/build/`**, not `app/android/app/build/`.)
+
+**Symptom → cause, black screen on Android:**
+
+- **Pure black, no wallpaper, and nothing in the log after the two `Mapping ... Emulator host "127.0.0.1" to "10.0.2.2"` lines** → **`main()` hung before `runApp`.** The `await useAuthEmulator(...)` blocks (it *hangs*, it does not throw, so its `try/catch` never fires) when the emulator is unreachable. Now capped by `_kEmulatorAttachTimeout` (5s), so this specific hang is fixed — but the *diagnostic* stands for any future pre-`runApp` await.
+- **This is NOT `AuthStatus.unknown`**, which is the tempting read. That path renders `_AuthSplash`, which paints `AppBackground` — and a fresh install defaults to the Twilight Hills wallpaper, so it would show **the wallpaper**, not black. **Wallpaper = app is running and stuck at `unknown`. Black = `runApp` was never reached.** Distinguishing the two took a log read plus that wallpaper-default deduction; do not re-derive it.
+
+**The emulator's disk fills up, and it fails DISHONESTLY.** `INSTALL_FAILED_INSUFFICIENT_STORAGE` reads like a cosmetic warning and is not: it **silently breaks the install** and black-screens the app, producing the same symptom as a real bug. This is what actually cost an hour on 2026-07-13. If Android is behaving inexplicably, **check the emulator's disk before debugging the code.** Wipe data and give the AVD **8 GB**.
 
 ### Documentation
 
