@@ -19,21 +19,37 @@ class AuthGate extends StatelessWidget {
     return ValueListenableBuilder<AuthStatus>(
       valueListenable: authStatusNotifier,
       builder: (context, status, _) {
+        final Widget child;
         switch (status) {
           case AuthStatus.unknown:
-            return const _AuthSplash();
+            child = const _AuthSplash(key: ValueKey('splash'));
           case AuthStatus.signedOut:
-            return const LoginScreen();
+            child = const LoginScreen(key: ValueKey('login'));
           case AuthStatus.signedIn:
-            return const _SignedInGate();
+            child = const _SignedInGate(key: ValueKey('signedIn'));
         }
+        // Same treatment as _SignedInGate's own switcher, one level up. There
+        // is no Navigator here either — AuthGate swaps LoginScreen for
+        // _SignedInGate in place off authStatusNotifier, which used to hard-cut
+        // straight into the welcome screen.
+        //
+        // This does NOT double-animate with the inner switcher: AnimatedSwitcher
+        // adds its FIRST child with animate: false, so the _SignedInGate that
+        // this one fades in does not also fade its own first child. The two
+        // switchers are on different subtrees and never animate the same swap.
+        // Same 400ms as the inner one and as the signup path's PageRouteBuilder,
+        // so all three reveals are identical.
+        return AnimatedSwitcher(
+          duration: const Duration(milliseconds: 400),
+          child: child,
+        );
       },
     );
   }
 }
 
 class _SignedInGate extends StatefulWidget {
-  const _SignedInGate();
+  const _SignedInGate({super.key});
 
   @override
   State<_SignedInGate> createState() => _SignedInGateState();
@@ -42,12 +58,6 @@ class _SignedInGate extends StatefulWidget {
 class _SignedInGateState extends State<_SignedInGate> {
   // Null until the profile read is issued. NOT assigned at mount: see build().
   Future<UserProfile?>? _profileCheck;
-  // The name, derived from _profileCheck. Pinned with ??= for the same reason
-  // the read itself is: build() runs many times, and a `.then` chained fresh on
-  // each one would mint derived futures nobody awaits — WelcomeScreen consumes
-  // exactly the first. Orphaned copies of a FAILED read would then throw
-  // unhandled into the zone. One future, awaited once.
-  Future<String?>? _nameFuture;
   // The welcome screen's 1.5s minimum hold. Routing needs BOTH this and the
   // profile read; whichever finishes second releases the gate.
   bool _welcomeHoldElapsed = false;
@@ -56,7 +66,16 @@ class _SignedInGateState extends State<_SignedInGate> {
 
   @override
   Widget build(BuildContext context) {
-    final user = FirebaseAuth.instance.currentUser!;
+    // NOT currentUser! — this used to be a safe force-unwrap because signing out
+    // unmounted this gate instantly. It no longer does: AuthGate's switcher now
+    // keeps the outgoing _SignedInGate alive for the 400ms of the crossfade,
+    // during which currentUser is already null. Any rebuild in that window (the
+    // hold timer's setState, a settling FutureBuilder) would throw on the bang.
+    // _AuthSplash is a bare AppBackground with no content, so a rebuild caught
+    // mid-fade-out renders as an empty background rather than crashing. It is a
+    // safety net for a partly-transparent frame, not a screen anyone lands on.
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return const _AuthSplash();
     // Verification is checked BEFORE profile completeness — a new,
     // unverified user must never skip the verify step just because a
     // profile happens to already exist.
@@ -96,15 +115,13 @@ class _SignedInGateState extends State<_SignedInGate> {
         final Widget child;
         if (!resolved || !_welcomeHoldElapsed) {
           // The welcome screen REPLACES the spinner — it is never shown after
-          // one. A restored session greets without touching the network; a
-          // fresh sign-in reads the name off the very future being routed on.
-          final returning = !authFreshSignIn;
+          // one. Its greeting is static and needs no network read of its own:
+          // authFreshSignIn alone picks "Welcome" vs "Welcome back". The
+          // profile read above still gates ROUTING (SelectionScreen vs profile
+          // completion) — it just no longer feeds any text.
           child = WelcomeScreen(
             key: const ValueKey('welcome'),
-            returning: returning,
-            nameFuture: returning
-                ? null
-                : (_nameFuture ??= check.then((profile) => profile?.firstName)),
+            returning: !authFreshSignIn,
             onMinimumHoldElapsed: () {
               if (mounted) setState(() => _welcomeHoldElapsed = true);
             },
@@ -141,7 +158,7 @@ class _SignedInGateState extends State<_SignedInGate> {
 // login form would be a bug). Deliberately spinner-LESS: a spinner here would
 // reintroduce exactly the spinner → welcome sequence this change removes.
 class _AuthSplash extends StatelessWidget {
-  const _AuthSplash();
+  const _AuthSplash({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -320,23 +337,20 @@ class _ProfileCompletionScreenState extends State<_ProfileCompletionScreen> {
       _error = null;
     });
     final user = FirebaseAuth.instance.currentUser!;
-    final firstName = _firstNameController.text.trim();
     try {
       await ProfileService().writeProfile(
         uid: user.uid,
         email: user.email ?? '',
-        firstName: firstName,
+        firstName: _firstNameController.text.trim(),
         lastName: _lastNameController.text.trim(),
         region: _selectedRegion!,
       );
       if (mounted) {
         // This push REPLACES the gate rather than returning to it, so a new
         // signup would otherwise be the one sign-in path that never sees a
-        // welcome. The name is already typed in — no read, no timeout needed.
+        // welcome.
         Navigator.of(context).pushReplacement(
-          MaterialPageRoute(
-            builder: (_) => _PostSignupWelcome(firstName: firstName),
-          ),
+          MaterialPageRoute(builder: (_) => const _PostSignupWelcome()),
         );
       }
     } catch (_) {
@@ -489,18 +503,15 @@ class _ProfileCompletionScreenState extends State<_ProfileCompletionScreen> {
 }
 
 // The just-completed-signup welcome. Same screen and same minimum hold as the
-// gate's, minus the read: the name came straight off the form, so there is
-// nothing to wait for and nothing to time out.
+// gate's. returning: false is always right here — a signup is a fresh sign-in
+// by definition.
 class _PostSignupWelcome extends StatelessWidget {
-  const _PostSignupWelcome({required this.firstName});
-
-  final String firstName;
+  const _PostSignupWelcome();
 
   @override
   Widget build(BuildContext context) {
     return WelcomeScreen(
       returning: false,
-      nameFuture: Future<String?>.value(firstName),
       onMinimumHoldElapsed: () {
         if (!context.mounted) return;
         // This path DOES go through a Navigator, so unlike the gate it was
