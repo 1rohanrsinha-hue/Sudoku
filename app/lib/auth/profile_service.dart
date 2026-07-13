@@ -50,18 +50,42 @@ class ProfileService {
   Future<void> deleteProfile(String uid) =>
       FirebaseFirestore.instance.collection('users').doc(uid).delete();
 
-  // "Complete" = all three fields present and non-empty. A missing doc
-  // (doc.data() == null) is the commit-5 partial-failure recovery case —
-  // AuthGate routes those users back to profile completion.
-  Future<bool> isProfileComplete(String uid) async {
+  // Superseded isProfileComplete(): AuthGate needs the completeness answer AND
+  // the welcome screen needs firstName, and both come off the same document —
+  // so this is one read serving both, not two reads racing each other.
+  //
+  // A missing doc returns null (the commit-5 partial-failure recovery case —
+  // AuthGate routes those users back to profile completion). Missing individual
+  // fields degrade to '' rather than throwing, so a half-written doc reads as
+  // incomplete instead of crashing the gate.
+  Future<UserProfile?> fetchProfile(String uid) async {
     final doc = await FirebaseFirestore.instance
         .collection('users')
         .doc(uid)
         .get();
     final data = doc.data();
-    return data != null &&
-        (data['firstName'] as String?)?.isNotEmpty == true &&
-        (data['lastName'] as String?)?.isNotEmpty == true &&
-        (data['region'] as String?)?.isNotEmpty == true;
+    if (data == null) return null;
+    return UserProfile(
+      firstName: (data['firstName'] as String?) ?? '',
+      lastName: (data['lastName'] as String?) ?? '',
+      region: (data['region'] as String?) ?? '',
+    );
   }
+}
+
+class UserProfile {
+  const UserProfile({
+    required this.firstName,
+    required this.lastName,
+    required this.region,
+  });
+
+  final String firstName;
+  final String lastName;
+  final String region;
+
+  // "Complete" = all three fields present and non-empty — the same rule the old
+  // isProfileComplete() applied, moved onto the data it describes.
+  bool get isComplete =>
+      firstName.isNotEmpty && lastName.isNotEmpty && region.isNotEmpty;
 }

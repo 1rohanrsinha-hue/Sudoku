@@ -6,6 +6,7 @@ import 'auth_service.dart';
 import 'auth_state.dart';
 import 'login_screen.dart';
 import 'profile_service.dart';
+import 'welcome_screen.dart';
 
 const requireAuth = true;
 
@@ -20,7 +21,7 @@ class AuthGate extends StatelessWidget {
       builder: (context, status, _) {
         switch (status) {
           case AuthStatus.unknown:
-            return const _AuthLoader();
+            return const _AuthSplash();
           case AuthStatus.signedOut:
             return const LoginScreen();
           case AuthStatus.signedIn:
@@ -40,7 +41,16 @@ class _SignedInGate extends StatefulWidget {
 
 class _SignedInGateState extends State<_SignedInGate> {
   // Null until the profile read is issued. NOT assigned at mount: see build().
-  Future<bool>? _profileCheck;
+  Future<UserProfile?>? _profileCheck;
+  // The name, derived from _profileCheck. Pinned with ??= for the same reason
+  // the read itself is: build() runs many times, and a `.then` chained fresh on
+  // each one would mint derived futures nobody awaits — WelcomeScreen consumes
+  // exactly the first. Orphaned copies of a FAILED read would then throw
+  // unhandled into the zone. One future, awaited once.
+  Future<String?>? _nameFuture;
+  // The welcome screen's 1.5s minimum hold. Routing needs BOTH this and the
+  // profile read; whichever finishes second releases the gate.
+  bool _welcomeHoldElapsed = false;
 
   void _recheckVerification() => setState(() {});
 
@@ -65,17 +75,40 @@ class _SignedInGateState extends State<_SignedInGate> {
     // session and is never re-issued on later rebuilds. Account deletion's
     // mid-failure edge depends on that — a doc deleted mid-session must not
     // hand control to _ProfileCompletionScreen. Do not reassign this field.
-    final check =
-        _profileCheck ??= ProfileService().isProfileComplete(user.uid);
-    return FutureBuilder<bool>(
+    final check = _profileCheck ??= ProfileService().fetchProfile(user.uid);
+    return FutureBuilder<UserProfile?>(
       future: check,
       builder: (context, snapshot) {
-        // TODO: no hasError branch — a thrown read (offline /
-        // permission-denied) spins forever until restart. Pre-existing; this
-        // change relocates the trigger from app-mount to the "I've confirmed"
-        // tap. Needs a design decision (retry? sign-out?), not a one-liner.
-        if (!snapshot.hasData) return const _AuthLoader();
-        return snapshot.data!
+        // hasData is NOT usable here: fetchProfile legitimately resolves to
+        // null for a missing doc, and FutureBuilder reports hasData == false in
+        // that case. Completion has to be read off connectionState instead.
+        //
+        // TODO: still no hasError recovery — a thrown read (offline /
+        // permission-denied) holds this screen until restart, as it did before.
+        // Deliberately NOT routed on: an errored read tells us nothing about
+        // completeness, and guessing "complete" would let a half-signed-up user
+        // skip the profile form. What changed is only what the user stares at
+        // while it hangs (the welcome screen, not a spinner). Needs a design
+        // decision (retry? sign out?), not a one-liner.
+        final resolved =
+            snapshot.connectionState == ConnectionState.done &&
+            !snapshot.hasError;
+        if (!resolved || !_welcomeHoldElapsed) {
+          // The welcome screen REPLACES the spinner — it is never shown after
+          // one. A restored session greets without touching the network; a
+          // fresh sign-in reads the name off the very future being routed on.
+          final returning = !authFreshSignIn;
+          return WelcomeScreen(
+            returning: returning,
+            nameFuture: returning
+                ? null
+                : (_nameFuture ??= check.then((profile) => profile?.firstName)),
+            onMinimumHoldElapsed: () {
+              if (mounted) setState(() => _welcomeHoldElapsed = true);
+            },
+          );
+        }
+        return snapshot.data?.isComplete == true
             ? const SelectionScreen()
             : const _ProfileCompletionScreen();
       },
@@ -83,12 +116,17 @@ class _SignedInGateState extends State<_SignedInGate> {
   }
 }
 
-class _AuthLoader extends StatelessWidget {
-  const _AuthLoader();
+// Shown only in the brief AuthStatus.unknown window at launch, where we do not
+// yet know whether the user is signed in — so we cannot yet greet them, and
+// must not (a signed-OUT user greeted with "Welcome back" then bounced to the
+// login form would be a bug). Deliberately spinner-LESS: a spinner here would
+// reintroduce exactly the spinner → welcome sequence this change removes.
+class _AuthSplash extends StatelessWidget {
+  const _AuthSplash();
 
   @override
   Widget build(BuildContext context) {
-    return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    return const Scaffold(body: AppBackground(child: SizedBox.expand()));
   }
 }
 
@@ -263,17 +301,23 @@ class _ProfileCompletionScreenState extends State<_ProfileCompletionScreen> {
       _error = null;
     });
     final user = FirebaseAuth.instance.currentUser!;
+    final firstName = _firstNameController.text.trim();
     try {
       await ProfileService().writeProfile(
         uid: user.uid,
         email: user.email ?? '',
-        firstName: _firstNameController.text.trim(),
+        firstName: firstName,
         lastName: _lastNameController.text.trim(),
         region: _selectedRegion!,
       );
       if (mounted) {
+        // This push REPLACES the gate rather than returning to it, so a new
+        // signup would otherwise be the one sign-in path that never sees a
+        // welcome. The name is already typed in — no read, no timeout needed.
         Navigator.of(context).pushReplacement(
-          MaterialPageRoute(builder: (_) => const SelectionScreen()),
+          MaterialPageRoute(
+            builder: (_) => _PostSignupWelcome(firstName: firstName),
+          ),
         );
       }
     } catch (_) {
@@ -421,6 +465,29 @@ class _ProfileCompletionScreenState extends State<_ProfileCompletionScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+// The just-completed-signup welcome. Same screen and same minimum hold as the
+// gate's, minus the read: the name came straight off the form, so there is
+// nothing to wait for and nothing to time out.
+class _PostSignupWelcome extends StatelessWidget {
+  const _PostSignupWelcome({required this.firstName});
+
+  final String firstName;
+
+  @override
+  Widget build(BuildContext context) {
+    return WelcomeScreen(
+      returning: false,
+      nameFuture: Future<String?>.value(firstName),
+      onMinimumHoldElapsed: () {
+        if (!context.mounted) return;
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(builder: (_) => const SelectionScreen()),
+        );
+      },
     );
   }
 }
