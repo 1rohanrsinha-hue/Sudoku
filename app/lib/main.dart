@@ -24,6 +24,7 @@ import 'persisted_game_state.dart';
 import 'app_theme.dart';
 import 'puzzle_loading.dart';
 import 'puzzle_pool.dart';
+import 'rules_screen.dart';
 import 'difficulty_parsing.dart';
 import 'user_scope.dart';
 
@@ -556,6 +557,33 @@ class _GameScreenState extends State<GameScreen>
     return n[0].toUpperCase() + n.substring(1);
   }
 
+  // Digits the player has placed size-many times — greyed in the number pad.
+  //
+  // Counts PLACED cells, NOT cells that match the solution. This is deliberate
+  // and must not be "improved" into a correctness check: counting correctness
+  // would leak the solution. A player could place nine 7s, see the button stay
+  // black, and learn for free that one of them is wrong — a free error-checker
+  // that defeats the mistake-limit mechanic entirely. The button reflects what
+  // the player DID, not what is true.
+  //
+  // Givens fall in for free (they are non-zero cells in _puzzle like any other).
+  // Notes do NOT count: they live in _notes, which this never reads. Threshold
+  // is _config.size, so 6×6 works without a special case.
+  Set<int> _exhaustedDigits() {
+    final counts = List<int>.filled(_config.size + 1, 0);
+    for (var r = 0; r < _config.size; r++) {
+      for (var c = 0; c < _config.size; c++) {
+        final v = _puzzle.valueAt(r, c);
+        if (v != 0) counts[v]++;
+      }
+    }
+    final exhausted = <int>{};
+    for (var d = 1; d <= _config.size; d++) {
+      if (counts[d] >= _config.size) exhausted.add(d);
+    }
+    return exhausted;
+  }
+
   // Deliberately swallows everything. A missing asset (it isn't checked in yet),
   // a codec failure, an audio session another app is hogging — none of that is
   // allowed to interrupt a win. The player has just solved the puzzle; the game
@@ -1008,17 +1036,11 @@ class _GameScreenState extends State<GameScreen>
                             : Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  IconButton(
-                                    icon: const Icon(Icons.settings_outlined),
-                                    color: cs.onSurfaceVariant,
-                                    iconSize: 22,
-                                    padding: EdgeInsets.zero,
-                                    constraints: const BoxConstraints(
-                                      minWidth: 40,
-                                      minHeight: 40,
-                                    ),
-                                    onPressed: _openSettings,
-                                  ),
+                                  // Pause/Resume now sits BEFORE Settings
+                                  // (position swap only). This is the same
+                                  // toggle as before — it still swaps its own
+                                  // icon and handler on _paused; only where it
+                                  // sits in the row changed.
                                   IconButton(
                                     icon: Icon(
                                       _paused
@@ -1033,6 +1055,17 @@ class _GameScreenState extends State<GameScreen>
                                       minHeight: 40,
                                     ),
                                     onPressed: _paused ? _onResume : _onPause,
+                                  ),
+                                  IconButton(
+                                    icon: const Icon(Icons.settings_outlined),
+                                    color: cs.onSurfaceVariant,
+                                    iconSize: 22,
+                                    padding: EdgeInsets.zero,
+                                    constraints: const BoxConstraints(
+                                      minWidth: 40,
+                                      minHeight: 40,
+                                    ),
+                                    onPressed: _openSettings,
                                   ),
                                 ],
                               ),
@@ -1252,9 +1285,15 @@ class _GameScreenState extends State<GameScreen>
                     ValueListenableBuilder<AppWallpaper>(
                       valueListenable: appWallpaperNotifier,
                       builder: (context, wallpaper, _) {
+                        // Recomputed every build rather than cached: every
+                        // mutation path (digit, erase, undo, redo, hint,
+                        // restore) already goes through setState, so a derived
+                        // value costs 81 int reads and can never go stale — a
+                        // cached counter would have to be invalidated on all six.
                         final pad = NumberPad(
                           config: _config,
                           onDigit: _onDigit,
+                          exhausted: _exhaustedDigits(),
                         );
                         return Padding(
                           padding: const EdgeInsets.fromLTRB(8, 0, 8, 24),
@@ -1852,10 +1891,18 @@ class _NotesToggle extends StatelessWidget {
 // ── Number pad ────────────────────────────────────────────────────────────────
 
 class NumberPad extends StatelessWidget {
-  const NumberPad({super.key, required this.config, required this.onDigit});
+  const NumberPad({
+    super.key,
+    required this.config,
+    required this.onDigit,
+    required this.exhausted,
+  });
 
   final GridConfig config;
   final void Function(int digit) onDigit;
+  // Digits already placed size-many times. Greyed, but still TAPPABLE — grey
+  // means "you've used all of them", not "forbidden". See _exhaustedDigits.
+  final Set<int> exhausted;
 
   @override
   Widget build(BuildContext context) {
@@ -1881,7 +1928,13 @@ class NumberPad extends StatelessWidget {
         children: [
           for (int d = 1; d <= config.size; d++) ...[
             if (d != 1) SizedBox(width: gap),
-            Expanded(child: _PadButton(label: '$d', onTap: () => onDigit(d))),
+            Expanded(
+              child: _PadButton(
+                label: '$d',
+                exhausted: exhausted.contains(d),
+                onTap: () => onDigit(d),
+              ),
+            ),
           ],
         ],
       ),
@@ -1892,17 +1945,33 @@ class NumberPad extends StatelessWidget {
 // Digits only. The icon variant went away with erase's move to the controls
 // block — it was the sole caller that ever passed one.
 class _PadButton extends StatelessWidget {
-  const _PadButton({required this.label, required this.onTap});
+  const _PadButton({
+    required this.label,
+    required this.onTap,
+    this.exhausted = false,
+  });
 
   final String label;
   final VoidCallback onTap;
+  final bool exhausted;
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final brightness = Theme.of(context).brightness;
     final isLight = brightness == Brightness.light;
-    final fgColor = isLight ? Colors.black : cs.onSurface;
+    // Exhausted reuses _ControlButton's DISABLED palette (0xFF757575 in light,
+    // cs.outline otherwise) rather than a fresh grey — that pair is already
+    // shipping on disabled Undo/Redo/Hint and is therefore proven legible in
+    // wallpaper mode, where a new colour would be a gamble against a photo
+    // behind a frosted panel.
+    //
+    // Note the deliberate ambiguity: this is the disabled COLOUR on a button
+    // that stays fully tappable. Grey here means "you've placed all of these",
+    // not "you may not press this". onTap is untouched, by design.
+    final fgColor = exhausted
+        ? (isLight ? const Color(0xFF757575) : cs.outline)
+        : (isLight ? Colors.black : cs.onSurface);
     // No decoration, by design: these buttons have no fill in any mode today.
     // Amit's light-grey / action-fill request is DEFERRED and out of scope for
     // this batch — this change is layout only. Do not add a fill here.
@@ -2195,6 +2264,28 @@ class _SelectionScreenState extends State<SelectionScreen> {
                       ),
                     ),
                     IconButton(
+                      icon: const Icon(Icons.menu_book_outlined),
+                      color: cs.onSurfaceVariant,
+                      tooltip: 'Rules',
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const RulesScreen()),
+                      ),
+                    ),
+                    // Statistics now sits BEFORE Settings (position swap only —
+                    // same handlers, icons and tooltips, just reordered).
+                    IconButton(
+                      icon: const Icon(Icons.bar_chart_rounded),
+                      color: cs.onSurfaceVariant,
+                      tooltip: 'Statistics',
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const StatisticsScreen(),
+                        ),
+                      ),
+                    ),
+                    IconButton(
                       icon: const Icon(Icons.settings_outlined),
                       color: cs.onSurfaceVariant,
                       tooltip: 'Settings',
@@ -2211,17 +2302,6 @@ class _SelectionScreenState extends State<SelectionScreen> {
                             onWallpaperChanged: (w) =>
                                 appWallpaperNotifier.value = w,
                           ),
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.bar_chart_rounded),
-                      color: cs.onSurfaceVariant,
-                      tooltip: 'Statistics',
-                      onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const StatisticsScreen(),
                         ),
                       ),
                     ),

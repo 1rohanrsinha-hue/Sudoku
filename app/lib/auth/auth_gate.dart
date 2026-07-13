@@ -93,12 +93,14 @@ class _SignedInGateState extends State<_SignedInGate> {
         final resolved =
             snapshot.connectionState == ConnectionState.done &&
             !snapshot.hasError;
+        final Widget child;
         if (!resolved || !_welcomeHoldElapsed) {
           // The welcome screen REPLACES the spinner — it is never shown after
           // one. A restored session greets without touching the network; a
           // fresh sign-in reads the name off the very future being routed on.
           final returning = !authFreshSignIn;
-          return WelcomeScreen(
+          child = WelcomeScreen(
+            key: const ValueKey('welcome'),
             returning: returning,
             nameFuture: returning
                 ? null
@@ -107,10 +109,27 @@ class _SignedInGateState extends State<_SignedInGate> {
               if (mounted) setState(() => _welcomeHoldElapsed = true);
             },
           );
+        } else {
+          child = snapshot.data?.isComplete == true
+              ? const SelectionScreen(key: ValueKey('selection'))
+              : const _ProfileCompletionScreen(key: ValueKey('profile'));
         }
-        return snapshot.data?.isComplete == true
-            ? const SelectionScreen()
-            : const _ProfileCompletionScreen();
+        // There is no Navigator on this path — the gate swaps one widget for
+        // another in place, which is why it used to hard-cut. AnimatedSwitcher
+        // gives that swap a crossfade; its DEFAULT transitionBuilder is already
+        // a FadeTransition, so this is a fade by construction, with no slide or
+        // scale to accidentally introduce. It is a reveal, not a navigation.
+        //
+        // The keys are load-bearing: without them the switcher compares widget
+        // types across a rebuild and can decide nothing changed. All three
+        // branches are keyed, so all three crossfade identically.
+        //
+        // The welcome screen itself does NOT fade in on arrival: AnimatedSwitcher
+        // adds its FIRST child with animate: false, so only the swap animates.
+        return AnimatedSwitcher(
+          duration: const Duration(milliseconds: 400),
+          child: child,
+        );
       },
     );
   }
@@ -268,7 +287,7 @@ class _EmailVerificationScreenState extends State<_EmailVerificationScreen> {
 }
 
 class _ProfileCompletionScreen extends StatefulWidget {
-  const _ProfileCompletionScreen();
+  const _ProfileCompletionScreen({super.key});
 
   @override
   State<_ProfileCompletionScreen> createState() =>
@@ -484,8 +503,20 @@ class _PostSignupWelcome extends StatelessWidget {
       nameFuture: Future<String?>.value(firstName),
       onMinimumHoldElapsed: () {
         if (!context.mounted) return;
+        // This path DOES go through a Navigator, so unlike the gate it was
+        // already animating — with the default platform push (a slide on iOS).
+        // PageRouteBuilder replaces that with the same 400ms fade the gate now
+        // uses, so a brand-new signup and a returning sign-in reveal the game
+        // identically instead of one sliding and one crossfading.
         Navigator.of(context).pushReplacement(
-          MaterialPageRoute(builder: (_) => const SelectionScreen()),
+          PageRouteBuilder<void>(
+            transitionDuration: const Duration(milliseconds: 400),
+            pageBuilder: (context, animation, secondaryAnimation) =>
+                const SelectionScreen(),
+            transitionsBuilder:
+                (context, animation, secondaryAnimation, child) =>
+                    FadeTransition(opacity: animation, child: child),
+          ),
         );
       },
     );
