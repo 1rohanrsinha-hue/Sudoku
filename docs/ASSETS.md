@@ -1,0 +1,92 @@
+# Asset provenance
+
+Source and licence for every bundled binary asset. Kept in `docs/` rather than
+beside the assets themselves because `assets/wallpapers/` and `assets/sounds/`
+are declared as **directory** entries in `app/pubspec.yaml` — anything dropped
+into them ships inside the app bundle, including a README.
+
+Store submission (Phase H) needs this to be accurate. Do not add an asset
+without adding its row here.
+
+## Wallpapers — `app/assets/wallpapers/`
+
+**All eleven wallpapers are AI-generated with ChatGPT (OpenAI).** Licensing basis
+is OpenAI's terms of use, which assign ownership of output to the user. This
+covers the whole set — there is no third-party stock imagery in this app.
+
+| File | Display name | Added |
+|---|---|---|
+| `beach_sunset.jpg` | Beach Sunset | 2026-07-01 |
+| `mountain_lake.jpg` | Mountain Lake | 2026-07-01 |
+| `twilight_hills.jpg` | Twilight Hills | 2026-07-01 |
+| `starry_lake.jpg` | Starry Lake | 2026-07-01 |
+| `aurora_gradient.jpg` | Aurora Gradient | 2026-07-01 |
+| `charcoal_ribbon.jpg` | Charcoal Ribbon | 2026-07-13 |
+| `emerald_ribbon.jpg` | Emerald Ribbon | 2026-07-13 |
+| `crimson_ribbon.jpg` | Crimson Ribbon | 2026-07-13 |
+| `navy_ribbon.jpg` | Navy Ribbon | 2026-07-13 |
+| `gold_ribbon.jpg` | Gold Ribbon | 2026-07-13 |
+| `violet_ribbon.jpg` | Violet Ribbon | 2026-07-13 |
+
+The six ribbons are 853×1844, re-encoded from the delivered PNGs to JPEG q65.
+They are smooth gradients, so banding was the encoding risk rather than detail
+loss — measured as low-frequency error (heavily blurred difference against the
+source), it maxes at 2–4 levels out of 255 at q65 and barely improves above it.
+Only film grain is being discarded. 43–97 KB each.
+
+> **Earlier note superseded:** this file previously carried a `TODO(phase-h)`
+> saying the original five wallpapers' provenance was never recorded and that
+> this was a submission blocker. **Resolved 2026-07-13** — they are ChatGPT
+> output like the rest. The blocker is answered; nothing is outstanding here.
+
+### A note on what belongs here
+
+A wallpaper must be a **dark, saturated photo**. `AppBackground` lays a 40% black
+scrim over it and the board adds a further 15% tint, so a wallpaper is painted at
+roughly **51% of its own value**. A deep blue at 51% is still a deep blue; a pale
+colour at 51% is olive mud that looks nothing like its swatch in the settings
+picker. Pale images also starve the board — the wallpaper grid palette paints
+entered digits in light blue (`#4A9FE4`), which needs a dark background to read.
+
+Five flat pastel wallpapers (AI-generated, ChatGPT, July 2026) were added and
+reverted on 2026-07-13 for exactly this. Measured entered-digit contrast under
+the board was **1.5:1** on the palest two, against **3.1–4.8:1** for the photos
+above. See `AppWallpaper` in `app/lib/app_background.dart`.
+
+### The legibility gate
+
+Any new wallpaper is measured before it is wired in. Board region (square, 94% of
+width, vertically centred), painted through the full `× 0.51` stack, then
+**averaged per 9×9 cell** — a digit occupies one cell, so a whole-image average
+would hide a cell sitting on a bright highlight. Worst cell is what counts.
+
+Entered-digit (`#4A9FE4`) worst-cell contrast, the check that killed the pastels:
+
+| | worst | median |
+|---|---|---|
+| the five photos | 1.98 – 2.72 | 3.15 – 5.42 |
+| charcoal | 4.12 | 6.24 |
+| emerald | 5.11 | 6.79 |
+| crimson | 5.72 | 6.96 |
+| navy | 5.87 | 7.10 |
+| **gold** | **2.87** | 5.55 |
+| violet | 5.07 | 6.90 |
+
+Gold is the weakest of the six and still beats every photo. White gridlines and
+given digits are comfortable everywhere (worst 8.18 and 6.69 respectively, both
+on gold).
+
+## Sounds — `app/assets/sounds/`
+
+| File | Source | Licence |
+|---|---|---|
+| `applause.mp3` | Pixabay — Sound Effect by **vvqne** | Pixabay Content License — commercial use permitted, attribution not required |
+
+Added in commit `cca141a`, where this attribution previously lived only in the
+commit message.
+
+## Fonts — `app/fonts/`
+
+| File | Source | Licence |
+|---|---|---|
+| `Fraunces_72pt-Bold.ttf` | Fraunces (Google Fonts) | SIL Open Font License — `app/fonts/OFL.txt` ships alongside it |

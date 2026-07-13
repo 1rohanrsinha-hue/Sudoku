@@ -241,26 +241,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _SectionHeader('WALLPAPER'),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Column(
-            children: [
-              _WallpaperRow(
-                wallpapers: AppWallpaper.values.take(3).toList(),
-                current: AppWallpaper.fromStorageKey(s.wallpaper),
-                onSelect: (w) {
-                  _update(s.copyWith(wallpaper: w.storageKey));
-                  widget.onWallpaperChanged?.call(w);
-                },
-              ),
-              const SizedBox(height: 12),
-              _WallpaperRow(
-                wallpapers: AppWallpaper.values.skip(3).toList(),
-                current: AppWallpaper.fromStorageKey(s.wallpaper),
-                onSelect: (w) {
-                  _update(s.copyWith(wallpaper: w.storageKey));
-                  widget.onWallpaperChanged?.call(w);
-                },
-              ),
-            ],
+          child: _WallpaperGrid(
+            wallpapers: AppWallpaper.values,
+            current: AppWallpaper.fromStorageKey(s.wallpaper),
+            onSelect: (w) {
+              _update(s.copyWith(wallpaper: w.storageKey));
+              widget.onWallpaperChanged?.call(w);
+            },
           ),
         ),
         const SizedBox(height: 24),
@@ -824,12 +811,21 @@ class _ReauthDialogState extends State<_ReauthDialog> {
   }
 }
 
-class _WallpaperRow extends StatelessWidget {
-  const _WallpaperRow({
+// Chunks the wallpapers into fixed rows of _perRow. Superseded a hardcoded
+// take(3) / skip(3) pair of rows, which silently assumed there would only ever
+// be six wallpapers — with eleven, skip(3) crammed eight thumbnails into one
+// Row. Any count works now.
+//
+// Short final rows are padded with empty Expanded slots so their thumbnails
+// keep the same width as a full row's instead of stretching to fill.
+class _WallpaperGrid extends StatelessWidget {
+  const _WallpaperGrid({
     required this.wallpapers,
     required this.current,
     required this.onSelect,
   });
+
+  static const _perRow = 3;
 
   final List<AppWallpaper> wallpapers;
   final AppWallpaper current;
@@ -837,20 +833,31 @@ class _WallpaperRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        for (final w in wallpapers) ...[
-          Expanded(
-            child: _WallpaperThumbnail(
-              wallpaper: w,
-              selected: current == w,
-              onTap: () => onSelect(w),
-            ),
-          ),
-          if (w != wallpapers.last) const SizedBox(width: 12),
-        ],
-      ],
-    );
+    final rows = <Widget>[];
+    for (var i = 0; i < wallpapers.length; i += _perRow) {
+      final chunk = wallpapers.skip(i).take(_perRow).toList();
+      if (rows.isNotEmpty) rows.add(const SizedBox(height: 12));
+      rows.add(
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (var j = 0; j < _perRow; j++) ...[
+              if (j > 0) const SizedBox(width: 12),
+              Expanded(
+                child: j < chunk.length
+                    ? _WallpaperThumbnail(
+                        wallpaper: chunk[j],
+                        selected: current == chunk[j],
+                        onTap: () => onSelect(chunk[j]),
+                      )
+                    : const SizedBox.shrink(),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+    return Column(children: rows);
   }
 }
 

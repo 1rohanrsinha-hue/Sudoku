@@ -2231,81 +2231,125 @@ class _SelectionScreenState extends State<SelectionScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const SizedBox(height: 16),
+                // The wordmark and the icons share a Row; the subtitle sits
+                // BELOW it, outside. That is the whole point: the icons align to
+                // the wordmark and the subtitle cannot influence them, because
+                // it is not in their row.
+                //
+                // .center here is exact, not a fudge. The row's height is the
+                // 48px button box; the wordmark's line box is ~34.5px, so
+                // centring lands its cap-height centre at ~24.3px against the
+                // icons' glyph-box centre at 24.0px — a ~0.3px difference, on
+                // every device, with no constant to tune.
+                //
+                // Do NOT "fix" this with CrossAxisAlignment.baseline: FittedBox
+                // reports its child's UNSCALED baseline (see
+                // RenderFittedBox.computeDryBaseline — it says so in as many
+                // words), and this wordmark is scaled on every phone narrower
+                // than a Pro Max. Baseline alignment here would align against a
+                // number that does not describe what is painted.
                 Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          'Splendid Sudoku',
+                          maxLines: 1,
+                          style: TextStyle(
+                            fontFamily: 'Fraunces',
+                            fontSize: 28,
+                            fontWeight: FontWeight.w700,
+                            color: cs.onSurface,
+                          ),
+                        ),
+                      ),
+                    ),
+                    // Every gap in this group comes from IconButton's Material
+                    // defaults: a 24px glyph centred in a 48x48 box, i.e. 12px
+                    // of dead padding on every side. That left the book's ink
+                    // only 12px from the wordmark while the gear's ink sat 12px
+                    // INSIDE the row's right edge, on top of the 24px screen
+                    // padding — asymmetric by 12px in both directions, from one
+                    // cause. Translating the whole group by exactly that 12px
+                    // ((48 - 24) / 2) pulls the gear's ink flush to the padding
+                    // and opens the same 12px in front of the book. One offset,
+                    // both halves. Transform does not affect layout, so the
+                    // group's 144px width is unchanged.
+                    //
+                    // The buttons are ADJACENT — no spacers. Their own 12px of
+                    // dead padding per side already yields a 24px ink gap, so an
+                    // explicit gap on top of that just spreads the group out
+                    // until it stops reading as one. The glyphs have unequal INK
+                    // widths (menu_book fills its box, bar_chart has internal
+                    // whitespace, settings is a circle), so the ink gaps still
+                    // read slightly uneven — deliberately NOT corrected
+                    // per-glyph: equalising what you SEE would put the tap
+                    // targets on an uneven pitch, and touch beats optics here.
+                    Transform.translate(
+                      offset: const Offset(12, 0),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              'Splendid Sudoku',
-                              maxLines: 1,
-                              style: TextStyle(
-                                fontFamily: 'Fraunces',
-                                fontSize: 28,
-                                fontWeight: FontWeight.w700,
-                                color: cs.onSurface,
+                          IconButton(
+                            icon: const Icon(Icons.menu_book_outlined),
+                            color: cs.onSurfaceVariant,
+                            tooltip: 'Rules',
+                            onPressed: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const RulesScreen(),
                               ),
                             ),
                           ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Choose your puzzle',
-                            style: TextStyle(
-                              fontSize: 17,
-                              color: cs.onSurfaceVariant,
+                          // Statistics sits BEFORE Settings (position swap only
+                          // — same handlers, icons and tooltips, just reordered).
+                          IconButton(
+                            icon: const Icon(Icons.bar_chart_rounded),
+                            color: cs.onSurfaceVariant,
+                            tooltip: 'Statistics',
+                            onPressed: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const StatisticsScreen(),
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.settings_outlined),
+                            color: cs.onSurfaceVariant,
+                            tooltip: 'Settings',
+                            onPressed: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => SettingsScreen(
+                                  inGame: false,
+                                  onThemeModeChanged: (isDark) {
+                                    _themeModeNotifier.value = isDark
+                                        ? ThemeMode.dark
+                                        : ThemeMode.light;
+                                  },
+                                  onWallpaperChanged: (w) =>
+                                      appWallpaperNotifier.value = w,
+                                ),
+                              ),
                             ),
                           ),
                         ],
                       ),
                     ),
-                    IconButton(
-                      icon: const Icon(Icons.menu_book_outlined),
-                      color: cs.onSurfaceVariant,
-                      tooltip: 'Rules',
-                      onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (_) => const RulesScreen()),
-                      ),
-                    ),
-                    // Statistics now sits BEFORE Settings (position swap only —
-                    // same handlers, icons and tooltips, just reordered).
-                    IconButton(
-                      icon: const Icon(Icons.bar_chart_rounded),
-                      color: cs.onSurfaceVariant,
-                      tooltip: 'Statistics',
-                      onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const StatisticsScreen(),
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.settings_outlined),
-                      color: cs.onSurfaceVariant,
-                      tooltip: 'Settings',
-                      onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => SettingsScreen(
-                            inGame: false,
-                            onThemeModeChanged: (isDark) {
-                              _themeModeNotifier.value = isDark
-                                  ? ThemeMode.dark
-                                  : ThemeMode.light;
-                            },
-                            onWallpaperChanged: (w) =>
-                                appWallpaperNotifier.value = w,
-                          ),
-                        ),
-                      ),
-                    ),
                   ],
+                ),
+                // No SizedBox above this: the row's height is the 48px button
+                // box against a ~34.5px wordmark, so centring already leaves
+                // ~6.75px of air under the wordmark — close to the 4px this
+                // used to have explicitly. Adding another 4 on top would
+                // over-space it.
+                Text(
+                  'Choose your puzzle',
+                  style: TextStyle(fontSize: 17, color: cs.onSurfaceVariant),
                 ),
                 const SizedBox(height: 36),
                 Text(
