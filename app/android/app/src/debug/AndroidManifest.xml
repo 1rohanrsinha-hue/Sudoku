@@ -4,4 +4,17 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+
+    <!-- Permits cleartext HTTP to the Firebase emulator host (10.0.2.2) and
+         nothing else — see res/xml/network_security_config.xml for the full
+         reasoning. Without it, sign-in on the Android emulator dies with
+         "Cleartext HTTP traffic to 10.0.2.2 not permitted".
+
+         This manifest is merged into the DEBUG variant only, so the attribute
+         never reaches release. src/main declares no networkSecurityConfig, so
+         the merger has nothing to conflict with and no tools:replace is needed.
+
+         Do NOT move this to src/main, and do NOT reach for
+         android:usesCleartextTraffic="true" — either would apply to release. -->
+    <application android:networkSecurityConfig="@xml/network_security_config" />
 </manifest>

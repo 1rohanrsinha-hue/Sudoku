@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  DEBUG SOURCE SET ONLY. Gradle compiles src/debug/res/ into the debug variant
+  and nothing else, so this file does not exist as far as a release build is
+  concerned — @xml/network_security_config would not even resolve there.
+
+  Why it exists: Android blocks cleartext HTTP by default from API 28, and the
+  Firebase Local Emulator Suite speaks plain HTTP, not HTTPS. FlutterFire
+  rewrites the emulator host 127.0.0.1 -> 10.0.2.2 on Android (10.0.2.2 is the
+  emulator's alias for the host machine's loopback), and the OS then refuses that
+  connection before it leaves the device:
+
+      Cleartext HTTP traffic to 10.0.2.2 not permitted
+
+  Deliberately NOT android:usesCleartextTraffic="true" on src/main's manifest:
+  that would apply to RELEASE, which is a real security regression and a Play
+  Store flag. This is scoped to the debug variant and to three hosts.
+
+  Note the base-config: even the debug build still refuses cleartext everywhere
+  except the hosts named below. This is an exception list, not an open door.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <!-- The one that actually matters: the Android emulator's alias for the
+             host machine's loopback, where the Firebase emulators run. -->
+        <domain includeSubdomains="false">10.0.2.2</domain>
+        <!-- Belt and braces for an adb-reverse setup or a host-side tool that
+             reaches the emulators on loopback by name. -->
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+    </domain-config>
+</network-security-config>
