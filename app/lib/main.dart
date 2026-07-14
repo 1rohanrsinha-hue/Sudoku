@@ -3,6 +3,7 @@ import 'dart:math';
 import 'dart:ui';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:confetti/confetti.dart';
+import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kDebugMode, visibleForTesting;
 import 'package:engine/engine.dart';
@@ -14,6 +15,8 @@ import 'auth/firebase_options_dev.dart';
 import 'firebase_options.dart';
 import 'auth/auth_gate.dart';
 import 'auth/auth_state.dart';
+import 'analytics/analytics_service.dart';
+import 'analytics/crash_reporting.dart';
 import 'app_background.dart';
 import 'stats_repository.dart';
 import 'stats_screen.dart';
@@ -156,6 +159,27 @@ void main() async {
   // never initialized.
   if (firebaseReady) initAuthState();
 
+  if (firebaseReady) {
+    // Analytics and Crashlytics BOTH collect only when !kDebugMode. See
+    // crash_reporting.dart for why; the same reasoning applies to analytics,
+    // and GA4 has no delete — a poisoned property cannot be cleaned up.
+    //
+    // NOTE this does NOT fully seal the property: PROFILE is kDebugMode ==
+    // false, so profile builds — which is how this app is verified on device on
+    // BOTH platforms — DO write to real GA4. A console-side internal-traffic
+    // filter covers that, and has its own fragility. See CLAUDE.md, Phase H.
+    try {
+      await initCrashReporting(enabled: !kDebugMode);
+      final firebaseAnalytics = FirebaseAnalytics.instance;
+      await firebaseAnalytics.setAnalyticsCollectionEnabled(!kDebugMode);
+      analytics = FirebaseAnalyticsService(firebaseAnalytics);
+    } catch (e, st) {
+      // Non-fatal, same posture as Firebase init above: telemetry must never be
+      // the reason the app fails to launch. `analytics` stays the no-op.
+      debugPrint('Analytics/Crashlytics init failed (non-fatal): $e\n$st');
+    }
+  }
+
   // MUST be set before any AudioPlayer is created, and is the whole reason the
   // win applause honours the iOS silent switch.
   //
@@ -206,6 +230,12 @@ class SudokuApp extends StatelessWidget {
           final active = wallpaper != AppWallpaper.none;
           return MaterialApp(
             debugShowCheckedModeBanner: false,
+            // Empty when analytics is the no-op, so no null handling here. Logs
+            // screen_view for PUSHED routes only — SelectionScreen and the auth
+            // screens are AuthGate's swapped children, not routes, and the
+            // observer cannot see them. SelectionScreen logs itself; see its
+            // initState and _screenNameOrNull in analytics_service.dart.
+            navigatorObservers: analytics.navigatorObservers,
             theme: active ? AppTheme.wallpaper : AppTheme.light,
             darkTheme: active ? AppTheme.wallpaper : AppTheme.dark,
             themeMode: active ? ThemeMode.dark : themeMode,
@@ -573,6 +603,15 @@ class _GameScreenState extends State<GameScreen>
       StatsRepository(
         currentUserScope(),
       ).recordGameStarted(_config.size, _difficulty);
+      // Fires on a REPLAY too: _onResetGame(asReplay: true) re-arms
+      // _gameStarted, so a replay's first digit re-enters this gate. That is
+      // deliberate and matches stats — a replay is a real game session.
+      unawaited(
+        analytics.logGameStarted(
+          difficulty: _difficulty,
+          gridSize: _config.size,
+        ),
+      );
     }
     _pushUndo();
     setState(() {
@@ -679,6 +718,27 @@ class _GameScreenState extends State<GameScreen>
     final elapsed = _stopwatch.elapsed + _elapsedAtRestore;
     final difficulty = _difficulty;
     final gridSize = _config.size;
+    // ONE read of _isReplay, two consumers: the best-time gate below and the
+    // analytics event. The invariant is the single ASSIGNMENT site
+    // (_onResetGame) — see the field.
+    final isReplay = _isReplay;
+    final hintsUsed = _hintBudget - _hintsRemaining;
+
+    // Logged here simply because every value it needs is already captured in
+    // this block and there is nothing to wait for. This is NOT a teardown
+    // protection: unawaited() drops the handle, it does not make the call
+    // complete, so an in-flight logEvent dies with the isolate whether it
+    // started before or after the await. (Firebase Analytics buffers locally,
+    // which is what actually carries events across a normal teardown.)
+    unawaited(
+      analytics.logGameCompleted(
+        difficulty: difficulty,
+        gridSize: gridSize,
+        elapsedSeconds: elapsed.inSeconds,
+        hintsUsed: hintsUsed,
+        isReplay: isReplay,
+      ),
+    );
     // Fast local shared_preferences read+write — no perceptible delay before
     // the dialog. isNewBest is computed where the record is written (see
     // StatsRepository), so the label can never disagree with whether a best
@@ -696,7 +756,7 @@ class _GameScreenState extends State<GameScreen>
       gridSize,
       difficulty,
       elapsed,
-      eligibleForBestTime: !_isReplay,
+      eligibleForBestTime: !isReplay,
     );
     // Async gap above — bail if the screen was torn down during it. (The await
     // also naturally defers the dialog past the current build frame, so the
@@ -789,6 +849,12 @@ class _GameScreenState extends State<GameScreen>
     _ticker?.cancel();
     unawaited(GameStateRepository(currentUserScope()).clear());
     if (_soundEnabled) HapticFeedback.mediumImpact();
+    unawaited(
+      analytics.logGameFailed(
+        difficulty: _difficulty,
+        gridSize: _config.size,
+      ),
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _showGameOverDialog();
     });
@@ -916,6 +982,17 @@ class _GameScreenState extends State<GameScreen>
       _selected = (r, c);
       _boardVersion++;
     });
+    // hints_remaining is POST-DECREMENT: this runs after the setState above, so
+    // hints_remaining: 2 means the player has 2 hints LEFT, not that they had 2
+    // when they tapped. The param name does not disambiguate that — do not
+    // reverse-engineer it out of GA4 later.
+    unawaited(
+      analytics.logHintUsed(
+        difficulty: _difficulty,
+        gridSize: _config.size,
+        hintsRemaining: _hintsRemaining,
+      ),
+    );
     // See _onDigit: _checkWin's sync prefix sets _completed before it yields,
     // so _saveGame's completed-guard still suppresses the terminal-move save.
     unawaited(_checkWin());
@@ -926,6 +1003,10 @@ class _GameScreenState extends State<GameScreen>
     await Navigator.push(
       context,
       MaterialPageRoute(
+        // Named so FirebaseAnalyticsObserver can log a screen_view — an unnamed
+        // route logs NOTHING. Same name as the selection-screen push: one
+        // screen reached two ways is one screen in the data.
+        settings: const RouteSettings(name: 'settings'),
         builder: (_) => SettingsScreen(
           inGame: true,
           onResetGame: _onResetGame,
@@ -2175,6 +2256,18 @@ class _SelectionScreenState extends State<SelectionScreen> {
   @override
   void initState() {
     super.initState();
+    // Logged EXPLICITLY because this screen is not a route: AuthGate swaps it in
+    // as a child of the home route, so the navigator observer never sees it and
+    // would report the app's most-viewed screen ZERO times.
+    //
+    // ⚠️ UNDERCOUNTS, deliberately and knowably: initState runs once per MOUNT,
+    // and returning from GameScreen does not remount this screen (it was never
+    // popped — it sits under the pushed route). So this fires once per AuthGate
+    // mount, NOT once per visit, and `selection` will read low against `game` /
+    // `settings`. Do not read it as a true screen count. A real fix is a
+    // RouteAware/RouteObserver subscription — real machinery, deferred to the
+    // consent batch with the auth screens. See CLAUDE.md, Phase H.
+    unawaited(analytics.logScreenView('selection'));
     _reloadSavedGame();
   }
 
@@ -2271,6 +2364,7 @@ class _SelectionScreenState extends State<SelectionScreen> {
       await Navigator.push(
         context,
         MaterialPageRoute(
+          settings: const RouteSettings(name: 'game_loading'),
           builder: (_) => GameLoadingScreen(
             initialFuture: future,
             config: config,
@@ -2321,6 +2415,7 @@ class _SelectionScreenState extends State<SelectionScreen> {
     required int mistakeLimit,
   }) {
     final route = MaterialPageRoute<void>(
+      settings: const RouteSettings(name: 'game'),
       builder: (_) => GameScreen(
         config: config,
         targetDifficulty: target,
@@ -2349,6 +2444,9 @@ class _SelectionScreenState extends State<SelectionScreen> {
     Navigator.push(
       context,
       MaterialPageRoute(
+        // Same 'game' name as the fresh-game push: resume lands the player on
+        // the same screen, and splitting it would fragment the funnel.
+        settings: const RouteSettings(name: 'game'),
         builder: (_) => GameScreen(
           config: config,
           targetDifficulty: diff,
@@ -2440,6 +2538,7 @@ class _SelectionScreenState extends State<SelectionScreen> {
                             onPressed: () => Navigator.push(
                               context,
                               MaterialPageRoute(
+                                settings: const RouteSettings(name: 'rules'),
                                 builder: (_) => const RulesScreen(),
                               ),
                             ),
@@ -2453,6 +2552,9 @@ class _SelectionScreenState extends State<SelectionScreen> {
                             onPressed: () => Navigator.push(
                               context,
                               MaterialPageRoute(
+                                settings: const RouteSettings(
+                                  name: 'statistics',
+                                ),
                                 builder: (_) => const StatisticsScreen(),
                               ),
                             ),
@@ -2464,6 +2566,7 @@ class _SelectionScreenState extends State<SelectionScreen> {
                             onPressed: () => Navigator.push(
                               context,
                               MaterialPageRoute(
+                                settings: const RouteSettings(name: 'settings'),
                                 builder: (_) => SettingsScreen(
                                   inGame: false,
                                   onThemeModeChanged: (isDark) {

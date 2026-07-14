@@ -22,6 +22,13 @@ plugins {
     id("com.android.application") version "8.11.1" apply false
     // START: FlutterFire Configuration
     id("com.google.gms.google-services") version("4.4.4") apply false
+    // 3.0.7 is NOT a guess: it is firebase_core 4.12.0's own
+    // crashlytics_gradle_plugin_version (see its pubspec's `firebase:` block),
+    // which is the same source the FlutterFire CLI reads to write the 4.4.4
+    // above. Bump it with firebase_core, from that same field — not from a
+    // search result, and not from firebase_crashlytics' stale example (2.8.1,
+    // which predates AGP 8).
+    id("com.google.firebase.crashlytics") version("3.0.7") apply false
     // END: FlutterFire Configuration
     id("org.jetbrains.kotlin.android") version "2.2.20" apply false
 }

@@ -350,7 +350,14 @@ class _ProfileCompletionScreenState extends State<_ProfileCompletionScreen> {
         // signup would otherwise be the one sign-in path that never sees a
         // welcome.
         Navigator.of(context).pushReplacement(
-          MaterialPageRoute(builder: (_) => const _PostSignupWelcome()),
+          MaterialPageRoute(
+            // Named so FirebaseAnalyticsObserver logs a screen_view; an unnamed
+            // route logs nothing. The OTHER auth screens are AuthGate's swapped
+            // children, not routes, so they are not covered — that lands with
+            // the consent batch (see CLAUDE.md, Phase H).
+            settings: const RouteSettings(name: 'welcome'),
+            builder: (_) => const _PostSignupWelcome(),
+          ),
         );
       }
     } catch (_) {

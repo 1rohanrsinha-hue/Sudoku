@@ -47,6 +47,27 @@ dependencies:
   firebase_core: ^4.11.0
   firebase_auth: ^6.5.4
   cloud_firestore: ^6.6.0
+  # EXACT PINS, and not a caret: ^12.4.3 would resolve straight back into the
+  # broken 12.4.4. Pinned BELOW 12.4.4 / 5.2.5 deliberately — those two are
+  # BROKEN against the newest firebase_core (4.12.0, and there is nothing
+  # newer). They import `FirebasePlugin` from firebase_core, which firebase_core
+  # 4.12.0 neither defines nor exports; it was renamed from
+  # FirebasePluginPlatform in a firebase_core that has NOT shipped, and the
+  # plugins declared ^4.12.0 anyway. The versions below take
+  # FirebasePluginPlatform from firebase_core_platform_interface (^7.1.0)
+  # directly, which is real and resolves.
+  #
+  # It fails at LINK time, not analyze time: `flutter analyze` is CLEAN and
+  # `flutter test` dies with "Type 'FirebasePlugin' not found". The analyzer
+  # resolves the declared API surface; the CFE actually links it, and the link
+  # is where a missing supertype explodes.
+  #
+  # Diagnosed 2026-07-14. Re-check on any Firebase bump: if a firebase_core
+  # > 4.12.0 has shipped, grep the plugin's lib/src for `FirebasePlugin` vs
+  # `FirebasePluginPlatform` BEFORE lifting these pins. Do not lift on a green
+  # analyze — analyze cannot see this class of failure.
+  firebase_analytics: '>=12.4.3 <12.4.4'
+  firebase_crashlytics: '>=5.2.4 <5.2.5'
   confetti: ^0.8.0
   engine:
     path: ../engine
