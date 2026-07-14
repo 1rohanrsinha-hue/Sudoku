@@ -69,6 +69,39 @@ dependencies:
   firebase_analytics: '>=12.4.3 <12.4.4'
   firebase_crashlytics: '>=5.2.4 <5.2.5'
   confetti: ^0.8.0
+  # AdMob. UMP (the GDPR consent flow) ships INSIDE this package — there is no
+  # separate UMP dependency and adding one would be wrong. Confirmed from source,
+  # not from docs: lib/src/ump/{consent_information,consent_form,
+  # consent_request_parameters}.dart, and android/build.gradle declares
+  # `com.google.android.ump:user-messaging-platform:4.0.0` as a native dep.
+  #
+  # ⚠️ TIGHT TRANSITIVE RESOLUTION — the audioplayers 6.8.x situation again.
+  # This pulls webview_flutter_android (^4.10.9) and webview_flutter_wkwebview
+  # (^3.23.4), whose NEWEST members require Flutter >= 3.44.0; this project is on
+  # 3.41.2. pub's SDK-aware solver holds them down on its own — expect
+  # webview_flutter_android 4.12.0 and webview_flutter_wkwebview 3.25.1 in
+  # pubspec.lock — so they are deliberately NOT pinned here. An impossible
+  # resolution FAILS LOUDLY at `flutter pub get`, which is the good failure mode.
+  # The bad one is a link error, which `flutter analyze` CANNOT SEE: run
+  # `flutter test` — the widget smoke test is the only thing that imports
+  # main.dart and therefore the only thing that actually links this.
+  #
+  # ⚠️ REQUIRES AN ADMOB APP ID, or the app CRASHES ON LAUNCH on Android.
+  # play-services-ads reads `com.google.android.gms.ads.APPLICATION_ID` from
+  # AndroidManifest.xml at process start, BEFORE any of our code runs — so this
+  # fires even with zero ad code and no MobileAds.initialize() call. iOS needs
+  # `GADApplicationIdentifier` in Info.plist. The BUILD SUCCEEDS without them;
+  # only the running app dies. Both currently hold Google's PUBLIC TEST IDs —
+  # swap for the real AdMob app IDs before release.
+  google_mobile_ads: ^9.0.0
+  # iOS ATT (IDFA permission). Ships its own PrivacyInfo.xcprivacy, which Apple
+  # requires of every third-party SDK.
+  #
+  # ⚠️ NSUserTrackingUsageDescription is NOT in Info.plist yet. Without it iOS
+  # silently never shows the ATT prompt and Apple rejects the build. It is
+  # user-facing copy, so it lands with the batch that actually calls ATT — not
+  # speculatively here.
+  app_tracking_transparency: ^2.0.7
   engine:
     path: ../engine
 
