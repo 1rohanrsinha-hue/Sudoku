@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 // Persisted by storageKey (a STRING), never by index — see SettingsRepository's
 // sudoku_setting_wallpaper. Appending values here therefore cannot repoint an
@@ -135,8 +136,73 @@ class FrostedPanel extends StatelessWidget {
   }
 }
 
+// THE ONE definition of the OS status-bar / navigation-bar style. Every call
+// site goes through this — AppBackground plus the three AppBar screens (Rules,
+// Statistics, Settings). Do NOT hand-roll a second SystemUiOverlayStyle
+// anywhere: the two brightness fields below describe OPPOSITE things and are
+// deliberately inverted relative to each other, which is exactly the kind of
+// thing a second copy gets backwards.
+//
+//   statusBarBrightness           — iOS ONLY. The brightness of the BACKGROUND
+//                                   behind the bar. Light background => .light.
+//   statusBarIconBrightness       — Android ONLY. The brightness of the ICONS
+//                                   themselves. Light background => .dark icons.
+//
+// So for one and the same screen these two take OPPOSITE values. That is not a
+// typo. Set only one and the other platform is left broken — which is how the
+// light-mode status bar shipped invisible in the first place.
+//
+// darkBackground is NOT `theme brightness == dark`: a wallpaper is a dark photo
+// under ANY theme, so a light-theme wallpaper user has a dark background and
+// needs light glyphs. Callers must fold the wallpaper check in — same rule as
+// _GridColors.wallpaper() in main.dart, where wallpaper is likewise an explicit
+// flag and not a third brightness.
+//
+// systemNavigationBarColor is deliberately NOT set. targetSdk is 36 and Android
+// 15+ force-enables edge-to-edge for targetSdk >= 35, under which that property
+// is deprecated and ignored — the bar is transparent with app content behind it.
+// Only the ICON brightness is still honoured, and without it the light-mode
+// gesture pill is white-on-white: the same bug as the status bar, one bar down.
+// Do not "complete" this object by adding the colour back.
+SystemUiOverlayStyle appOverlayStyle({required bool darkBackground}) {
+  return SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarBrightness: darkBackground ? Brightness.dark : Brightness.light,
+    statusBarIconBrightness: darkBackground
+        ? Brightness.light
+        : Brightness.dark,
+    systemNavigationBarIconBrightness: darkBackground
+        ? Brightness.light
+        : Brightness.dark,
+  );
+}
+
+// True when the background behind the system bars is dark — either because the
+// app is in dark theme, or because a wallpaper is active (every wallpaper is a
+// dark, saturated photo BY REQUIREMENT — see the enum comment above; the pale
+// ones were measured and reverted). Wallpaper wins over theme.
+bool darkBackgroundFor(BuildContext context, AppWallpaper wallpaper) =>
+    wallpaper != AppWallpaper.none ||
+    Theme.of(context).brightness == Brightness.dark;
+
 // Paints the selected wallpaper edge-to-edge behind [child], with a scrim for
 // readability. A no-op passthrough when no wallpaper is selected.
+//
+// Also owns the SYSTEM BAR STYLE for every screen without an AppBar, via the
+// AnnotatedRegion below. AnnotatedRegion (declarative, lives in the layer tree)
+// rather than SystemChrome.setSystemUIOverlayStyle (imperative, global): the
+// region is re-derived from whatever is actually on screen after every push and
+// pop, so Selection -> Game -> Settings -> back cannot leave a stale style
+// behind. There is no stored state to go stale.
+//
+// The three screens that DO have an AppBar (Rules, Statistics, Settings) are
+// NOT covered by this: Scaffold paints the app bar ABOVE the body, so AppBar's
+// own AnnotatedRegion sits topmost in the layer tree and wins over this one.
+// They each pass appOverlayStyle() to AppBar.systemOverlayStyle instead — and
+// they MUST, because an AppBar with no explicit style derives one from its
+// background colour, and a TRANSPARENT background estimates as dark (alpha is
+// ignored, so 0x00000000 reads as black), asking for light glyphs on a white
+// screen. That was the original bug.
 class AppBackground extends StatelessWidget {
   const AppBackground({super.key, required this.child});
 
@@ -148,14 +214,24 @@ class AppBackground extends StatelessWidget {
       valueListenable: appWallpaperNotifier,
       builder: (context, wallpaper, _) {
         final asset = wallpaper.assetPath;
-        if (asset == null) return child;
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            Image.asset(asset, fit: BoxFit.cover),
-            Container(color: wallpaperScrimColor),
-            child,
-          ],
+        // Wraps BOTH branches — the no-wallpaper passthrough needs the style
+        // just as much as the wallpaper Stack does. In fact light-theme +
+        // no-wallpaper is the ONLY broken case, so skipping it here would fix
+        // nothing.
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: appOverlayStyle(
+            darkBackground: darkBackgroundFor(context, wallpaper),
+          ),
+          child: asset == null
+              ? child
+              : Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Image.asset(asset, fit: BoxFit.cover),
+                    Container(color: wallpaperScrimColor),
+                    child,
+                  ],
+                ),
         );
       },
     );

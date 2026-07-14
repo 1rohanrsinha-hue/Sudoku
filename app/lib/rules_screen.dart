@@ -27,6 +27,13 @@ class RulesScreen extends StatelessWidget {
       extendBodyBehindAppBar: true,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
+        // REQUIRED, not cosmetic. Scaffold paints the app bar above the body,
+        // so this AnnotatedRegion beats AppBackground's — and without an
+        // explicit style, AppBar derives one from its TRANSPARENT background,
+        // which estimates as dark and asks for light glyphs on a white screen.
+        systemOverlayStyle: appOverlayStyle(
+          darkBackground: darkBackgroundFor(context, appWallpaperNotifier.value),
+        ),
         elevation: 0,
         scrolledUnderElevation: 0,
         leading: IconButton(

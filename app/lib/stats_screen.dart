@@ -27,6 +27,12 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
       extendBodyBehindAppBar: true,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
+        // See rules_screen.dart — an AppBar with no explicit style derives one
+        // from its transparent background and gets it backwards. This region
+        // paints above AppBackground's, so it is the one that decides.
+        systemOverlayStyle: appOverlayStyle(
+          darkBackground: darkBackgroundFor(context, appWallpaperNotifier.value),
+        ),
         elevation: 0,
         scrolledUnderElevation: 0,
         leading: IconButton(

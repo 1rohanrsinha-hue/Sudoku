@@ -219,7 +219,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     final s = _settings;
     if (s == null) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      // Wrapped like every other Scaffold in the app: this was the one screen
+      // AppBackground did not cover, so it was the one screen with no system-bar
+      // style of its own. Transient (settings load), but a special case that
+      // costs one line to remove is not worth keeping.
+      return const Scaffold(
+        body: AppBackground(
+          child: Center(child: CircularProgressIndicator()),
+        ),
+      );
     }
     final cs = Theme.of(context).colorScheme;
     final user = FirebaseAuth.instance.currentUser;
@@ -360,6 +368,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
       extendBodyBehindAppBar: true,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
+        // See rules_screen.dart. This is also the ONE screen where the
+        // wallpaper can change while it is open — the picker is right there —
+        // but _update() calls setState, so this whole build (AppBar included)
+        // re-runs on selection and the style cannot go stale behind it.
+        systemOverlayStyle: appOverlayStyle(
+          darkBackground: darkBackgroundFor(context, appWallpaperNotifier.value),
+        ),
         elevation: 0,
         scrolledUnderElevation: 0,
         leading: IconButton(
