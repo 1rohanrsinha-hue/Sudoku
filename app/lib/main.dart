@@ -5,7 +5,8 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:confetti/confetti.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show kDebugMode, visibleForTesting;
+import 'package:flutter/foundation.dart'
+    show kDebugMode, kProfileMode, visibleForTesting;
 import 'package:engine/engine.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -171,6 +172,34 @@ void main() async {
     try {
       await initCrashReporting(enabled: !kDebugMode);
       final firebaseAnalytics = FirebaseAnalytics.instance;
+      // Marks PROFILE-build events as internal so a GA4 data filter can exclude
+      // them from the real property. Profile is the culprit: debug has
+      // collection off entirely, release must never set this, and profile is
+      // both kDebugMode == false (so it DOES collect) and exactly how this app
+      // is device-verified on both platforms. kProfileMode is automatic and
+      // cannot be forgotten the way a hand-flipped const would be.
+      //
+      // ⚠️ The IP-based "Define internal traffic" rule this replaces DOES NOT
+      // EXIST for app streams — it is a web-stream tag setting. This parameter
+      // is the app-stream equivalent, and the GA4 filter keys on `traffic_type`.
+      // It must be an EVENT parameter, not a user property: the filter cannot
+      // read a user-scoped dimension.
+      //
+      // ⚠️ ORDERING IS LOAD-BEARING — do not reorder this block without
+      // preserving it. Set BEFORE setAnalyticsCollectionEnabled so nothing
+      // collects unlabeled, and BEFORE the `analytics` global is assigned so a
+      // throw here FAILS CLOSED (no analytics at all) rather than open
+      // (unlabeled dev events in production, which GA4 cannot delete). Release
+      // is untouched either way — kProfileMode is false there.
+      //
+      // ⚠️ Cannot label what fires before Dart gets control: the native SDK
+      // auto-inits before main(), so an early automatic event (first_open,
+      // session_start) may land unlabeled. Small residue, expected, not a bug.
+      if (kProfileMode) {
+        await firebaseAnalytics.setDefaultEventParameters(const {
+          'traffic_type': 'internal',
+        });
+      }
       await firebaseAnalytics.setAnalyticsCollectionEnabled(!kDebugMode);
       analytics = FirebaseAnalyticsService(firebaseAnalytics);
     } catch (e, st) {
