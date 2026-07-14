@@ -97,14 +97,23 @@ class StatsRepository {
   // never written and cannot be recovered. The new rule applies going forward
   // only. The stored shape ({s,c,b}) is unchanged, so there is nothing to
   // migrate.
+  //
+  // eligibleForBestTime is the ONE exception to "every completion competes",
+  // and it is not about hints: a REPLAY of a puzzle the player has already seen
+  // (the game-over dialog's "Play this again") is a second run at a known board,
+  // so it records the completion but must never set the record. Defaults true —
+  // an ordinary first attempt is unaffected. gamesCompleted increments either
+  // way; only bestTimeSecs is suppressed, and the return is then false, so a
+  // caller's "New best!" label still cannot disagree with what was stored.
   Future<bool> recordGameCompleted(
-      int gridSize, Difficulty d, Duration elapsed) async {
+      int gridSize, Difficulty d, Duration elapsed,
+      {bool eligibleForBestTime = true}) async {
     final prefs = await SharedPreferences.getInstance();
     final record = await _load(prefs, gridSize, d);
     final secs = elapsed.inSeconds;
     int? newBest = record.bestTimeSecs;
     var isNewBest = false;
-    if (newBest == null || secs < newBest) {
+    if (eligibleForBestTime && (newBest == null || secs < newBest)) {
       newBest = secs;
       isNewBest = true;
     }

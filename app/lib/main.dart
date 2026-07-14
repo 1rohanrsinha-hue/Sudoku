@@ -276,6 +276,26 @@ class _GameScreenState extends State<GameScreen>
   bool _timerVisible = true;
   bool _completed = false;
   bool _failed = false;
+  // True only for a re-run of a puzzle the player has ALREADY seen — the
+  // game-over dialog's "Play this again". Such a run records started/completed
+  // normally but can NEVER set a best time (see _checkWin): the board is known,
+  // so the time is not earned. This is also why the WIN dialog deliberately has
+  // no replay button — a replay after a win is a memorisation run.
+  //
+  // AUDITABILITY: written in exactly ONE place (_onResetGame's setState, from
+  // its asReplay arg) and read in exactly ONE place (_checkWin's
+  // eligibleForBestTime). Keep it that way. A second assignment site is what
+  // would let it go stale — the same discipline as _profileCheck's ??= in
+  // auth_gate.dart. Note _onResetGame with asReplay:false (Settings > Reset
+  // current game) therefore CLEARS it, which is correct: reset is a fresh
+  // attempt, not a replay, and a stale true would silently bar a best time.
+  //
+  // NOT persisted: PersistedGameState has no field for it and the schema is
+  // frozen at v3 (a bump hard-discards existing saves). So a replay that is
+  // backgrounded and resumed comes back as a NON-replay and can set a best
+  // time. Known, accepted gap — see CLAUDE.md; the flag gets persisted at the
+  // Phase H v4 bump that is happening anyway.
+  bool _isReplay = false;
   bool _isNewBestTime = false;
   bool _paused = false;
   bool _gameStarted = false;
@@ -665,10 +685,19 @@ class _GameScreenState extends State<GameScreen>
     // time was actually stored.
     //
     // Hints no longer disqualify a solve: _hintUsed is deliberately NOT passed
-    // any more. Every completion competes for the best time.
+    // any more. Every completion competes for the best time — EXCEPT a replay,
+    // which is a second run at a board the player has already seen and so
+    // records the completion without ever setting the record. isNewBest comes
+    // back false there, which suppresses the dialog's "New best time!" line for
+    // free — one condition, not two to keep in sync.
     final isNewBest = await StatsRepository(
       currentUserScope(),
-    ).recordGameCompleted(gridSize, difficulty, elapsed);
+    ).recordGameCompleted(
+      gridSize,
+      difficulty,
+      elapsed,
+      eligibleForBestTime: !_isReplay,
+    );
     // Async gap above — bail if the screen was torn down during it. (The await
     // also naturally defers the dialog past the current build frame, so the
     // old addPostFrameCallback is no longer needed.)
@@ -785,21 +814,51 @@ class _GameScreenState extends State<GameScreen>
           style: TextStyle(fontSize: 15, color: cs.onSurfaceVariant),
         ),
         actionsAlignment: MainAxisAlignment.center,
+        // AlertDialog lays its actions out in an OverflowBar, i.e. a ROW that
+        // only wraps when it overflows. To put "Play this again" reliably UNDER
+        // "New Game" on every width, the two are one Column in a single action
+        // slot rather than two action entries.
+        //
+        // This second option exists on the GAME-OVER dialog ONLY, never on the
+        // win dialog: replaying a board you just SOLVED is a memorisation run,
+        // and letting it set a best time would hand the player a record they did
+        // not earn. Losing is the check that keeps the replay honest — and even
+        // here the replay cannot take a best time (see _isReplay).
         actions: [
-          ElevatedButton(
-            onPressed: () =>
-                Navigator.of(context).popUntil((route) => route.isFirst),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: cs.primary,
-              foregroundColor: cs.onPrimary,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ElevatedButton(
+                onPressed: () =>
+                    Navigator.of(context).popUntil((route) => route.isFirst),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: cs.primary,
+                  foregroundColor: cs.onPrimary,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+                child: const Text(
+                  'New Game',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
               ),
-            ),
-            child: const Text(
-              'New Game',
-              style: TextStyle(fontWeight: FontWeight.w600),
-            ),
+              const SizedBox(height: 4),
+              TextButton(
+                // Pops the dialog only (it is the topmost route), leaving the
+                // GameScreen mounted — the same _GameScreenState, the same
+                // puzzle and solution already in memory. Nothing is generated.
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  _onResetGame(asReplay: true);
+                },
+                style: TextButton.styleFrom(foregroundColor: cs.primary),
+                child: const Text(
+                  'Play this again',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -890,7 +949,22 @@ class _GameScreenState extends State<GameScreen>
     });
   }
 
-  void _onResetGame() {
+  // Rebuilds the SAME puzzle from its original position — no generation, no
+  // isolate, no loading screen. The board's givens are recovered from the
+  // _isGiven mask (a load-time snapshot) rather than from _puzzle, which play
+  // has mutated in place.
+  //
+  // Two callers, one path:
+  //   asReplay: false — Settings > Reset current game. Same session continued.
+  //   asReplay: true  — the game-over dialog's "Play this again". A NEW session
+  //                     against a known board: it re-arms _gameStarted so the
+  //                     first digit records a `started` (CLAUDE.md's rule is
+  //                     first-digit-entered, NOT button-press — an immediately
+  //                     abandoned replay must not count), and sets _isReplay so
+  //                     the run can never take a best time.
+  //
+  // The default keeps this assignable to SettingsScreen's VoidCallback.
+  void _onResetGame({bool asReplay = false}) {
     // Cancel any existing ticker before touching the stopwatch or creating a
     // new one — guards against orphaned timers regardless of prior pause state.
     _ticker?.cancel();
@@ -922,6 +996,18 @@ class _GameScreenState extends State<GameScreen>
       _mistakeCount = 0;
       _completed = false;
       _failed = false;
+      // The stopwatch is reset above, but elapsed time carried in from a RESUMED
+      // session lives here, not in the stopwatch — without this, resetting a
+      // resumed game restarts the clock at the restored elapsed time instead of
+      // zero. Pre-existing bug on the reset path, not a replay-only concern.
+      _elapsedAtRestore = Duration.zero;
+      // A replay is a NEW session against a known board: re-arm the once-per-
+      // game `started` gate so the first digit records it. A plain reset keeps
+      // _gameStarted as-is — it is the same session continued, already counted.
+      if (asReplay) _gameStarted = false;
+      // The ONLY assignment site — see the field. false here (the default) is
+      // what clears a stale replay when the player resets after replaying.
+      _isReplay = asReplay;
       _isNewBestTime = false;
       _paused = false;
       _selected = null;
