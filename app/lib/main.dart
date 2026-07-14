@@ -4,7 +4,7 @@ import 'dart:ui';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:confetti/confetti.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show kDebugMode, visibleForTesting;
 import 'package:engine/engine.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -2035,13 +2035,27 @@ class _PadButton extends StatelessWidget {
 // ── Selection screen ───────────────────────────────────────────────────────────
 
 class SelectionScreen extends StatefulWidget {
-  const SelectionScreen({super.key});
+  const SelectionScreen({super.key, this.userScope});
+
+  // Test seam. NULL in production — the scope resolves via currentUserScope(),
+  // exactly as before. A widget test pumps this screen with no Firebase app
+  // initialized, where that call throws [core/no-app]; passing a literal scope
+  // is what makes the screen poppable in isolation. @visibleForTesting makes
+  // the analyzer flag any production call site that ever passes it.
+  @visibleForTesting
+  final String? userScope;
 
   @override
   State<SelectionScreen> createState() => _SelectionScreenState();
 }
 
 class _SelectionScreenState extends State<SelectionScreen> {
+  // A getter, deliberately NOT a cached `late final`: currentUserScope() stays
+  // re-evaluated per use, so no stale uid survives a sign-out or an account
+  // deletion while this screen is still mounted. Production behaviour is
+  // bit-identical to the three direct currentUserScope() calls this replaced.
+  String get _scope => widget.userScope ?? currentUserScope();
+
   int _gridSize = 9;
   Difficulty _difficulty = Difficulty.medium;
   PersistedGameState? _savedGame;
@@ -2079,7 +2093,7 @@ class _SelectionScreenState extends State<SelectionScreen> {
   }
 
   void _reloadSavedGame() {
-    GameStateRepository(currentUserScope()).load().then((s) {
+    GameStateRepository(_scope).load().then((s) {
       if (mounted) setState(() => _savedGame = s);
     });
   }
@@ -2103,7 +2117,7 @@ class _SelectionScreenState extends State<SelectionScreen> {
     if (_starting) return;
     final config = _gridSize == 9 ? GridConfig.classic9() : GridConfig.six();
     final target = _difficulty;
-    unawaited(GameStateRepository(currentUserScope()).clear());
+    unawaited(GameStateRepository(_scope).clear());
 
     setState(() => _starting = true);
 
@@ -2242,7 +2256,7 @@ class _SelectionScreenState extends State<SelectionScreen> {
         : GridConfig.six();
     final diff = parseDifficulty(saved.targetDifficulty);
     if (diff == null) {
-      unawaited(GameStateRepository(currentUserScope()).clear());
+      unawaited(GameStateRepository(_scope).clear());
       setState(() => _savedGame = null);
       return;
     }
