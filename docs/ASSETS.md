@@ -76,6 +76,38 @@ Gold is the weakest of the six and still beats every photo. White gridlines and
 given digits are comfortable everywhere (worst 8.18 and 6.69 respectively, both
 on gold).
 
+### ⚠️ KNOWN HOLE — the gate only ever measured the BOARD
+
+**Open item, not a bug to fix in this commit. Recorded because the measurement
+was assumed to cover the app, and it does not.** Tracked for a decision in
+`CLAUDE.md` → Phase H → Deferred, because an item living only in this file will
+not be looked at during submission prep.
+
+Everything above measures **one region**: the board (square, 94% of width,
+vertically centred), painted through the `× 0.51` stack, averaged per 9×9 cell.
+That is the whole scope. **A wallpaper passing this gate says NOTHING about text
+anywhere else in the app** — the statistics tables, the rules prose, and the
+settings rows are all painted over the same wallpaper and **have never been
+measured at all.**
+
+**Observed instance: Aurora Gradient starves the statistics tables.** On the
+statistics screen in wallpaper mode, the grey difficulty labels (Beginner /
+Easy / Medium / Hard) sit on Aurora's pale orange-pink band and are **barely
+readable.** Seen on the API 36 emulator, 2026-07-14.
+
+This is **pre-existing and has nothing to do with edge-to-edge enforcement** —
+it was surfaced by that run, not caused by it. And it is consistent with what
+this file already records: Aurora is one of the original five photos, whose
+entered-digit worst-cell contrast is **1.98 – 2.72**, the weakest in the set and
+far below all six ribbons. The board gate caught how marginal it is; nothing
+was ever pointed at the tables.
+
+**Assume Aurora is not the only wallpaper affected and the statistics table is
+not the only surface affected.** Both are simply the ones that were looked at.
+Widening the gate to the app's other text surfaces is real work — a new set of
+regions, new foreground colours, and a decision about what to do with a
+wallpaper that fails one surface but passes another. It is not attempted here.
+
 ## Sounds — `app/assets/sounds/`
 
 | File | Source | Licence |
