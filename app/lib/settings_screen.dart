@@ -1,5 +1,10 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, TargetPlatform;
+import 'package:google_mobile_ads/google_mobile_ads.dart';
+import 'package:app_tracking_transparency/app_tracking_transparency.dart';
+import 'analytics/analytics_service.dart';
 import 'app_background.dart';
 import 'auth/auth_service.dart';
 import 'auth/profile_service.dart';
@@ -35,17 +40,50 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   SettingsData? _settings;
 
+  // Whether UMP wants a "Manage consent" entry point. Read from UMP's own cached
+  // state (populated by the launch-time requestConsentInfoUpdate in main()) — no
+  // parallel store. Null until the read returns; the row is hidden unless the
+  // status is `required`.
+  PrivacyOptionsRequirementStatus? _privacyOptionsStatus;
+
   @override
   void initState() {
     super.initState();
     SettingsRepository().load().then((s) {
       if (mounted) setState(() => _settings = s);
     });
+    ConsentInformation.instance.getPrivacyOptionsRequirementStatus().then((s) {
+      if (mounted) setState(() => _privacyOptionsStatus = s);
+    });
   }
 
   Future<void> _update(SettingsData updated) async {
     await SettingsRepository().save(updated);
     if (mounted) setState(() => _settings = updated);
+  }
+
+  // Re-open the UMP privacy options form. On dismissal, re-derive the consent
+  // booleans and re-apply the levers so a REVOKE takes effect live this session
+  // (analytics + Crashlytics off immediately), not next launch. No local store —
+  // UMP native holds the truth; ATT is re-read from its current status. Safe
+  // without a `mounted` guard: it touches no `context` or `setState`, only the
+  // `analytics` global and the SDKs.
+  void _manageConsent() {
+    ConsentForm.showPrivacyOptionsForm((FormError? e) async {
+      if (e != null) {
+        debugPrint('Privacy options form error: ${e.message}');
+        return;
+      }
+      final status = await ConsentInformation.instance.getConsentStatus();
+      final consentGranted = status == ConsentStatus.obtained;
+      var attGranted = defaultTargetPlatform != TargetPlatform.iOS;
+      if (defaultTargetPlatform == TargetPlatform.iOS) {
+        attGranted =
+            await AppTrackingTransparency.trackingAuthorizationStatus ==
+            TrackingStatus.authorized;
+      }
+      await applyConsent(consentGranted: consentGranted, attGranted: attGranted);
+    });
   }
 
   void _confirmReset() {
@@ -360,6 +398,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
             labelColor: const Color(0xFFD32F2F),
             onTap: _deleteAccount,
           ),
+        ],
+        // Only shown when UMP requires a re-open path (EEA / regulated regions).
+        // Elsewhere getPrivacyOptionsRequirementStatus is `notRequired` and the
+        // row stays hidden.
+        if (_privacyOptionsStatus ==
+            PrivacyOptionsRequirementStatus.required) ...[
+          const SizedBox(height: 24),
+          _SectionHeader('PRIVACY'),
+          _ActionTile(label: 'Manage consent', onTap: _manageConsent),
         ],
         const SizedBox(height: 32),
       ],

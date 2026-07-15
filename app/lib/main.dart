@@ -6,12 +6,19 @@ import 'package:confetti/confetti.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart'
-    show kDebugMode, kProfileMode, visibleForTesting;
+    show
+        defaultTargetPlatform,
+        kDebugMode,
+        kProfileMode,
+        TargetPlatform,
+        visibleForTesting;
 import 'package:engine/engine.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:google_mobile_ads/google_mobile_ads.dart';
+import 'package:app_tracking_transparency/app_tracking_transparency.dart';
 import 'auth/firebase_options_dev.dart';
 import 'firebase_options.dart';
 import 'auth/auth_gate.dart';
@@ -42,6 +49,14 @@ const _pauseOverlayTint = Color(0x4D000000);
 // failure, which is the entire point. See the attach site for why a plain
 // try/catch does not cover this.
 const _kEmulatorAttachTimeout = Duration(seconds: 5);
+
+// Cap on the UMP consent-info network round-trip in main(). MUST bound the
+// await: requestConsentInfoUpdate fetches over the network and can HANG (not
+// throw) when unreachable — and this runs before runApp, so an unbounded await
+// is the black-screen-before-first-frame hazard (same shape as the emulator
+// attach above). On timeout we fail closed (consent denied) and launch anyway,
+// which also honours "ads must never block or degrade play" when offline.
+const _kConsentTimeout = Duration(seconds: 5);
 
 // AssetSource paths are relative to the 'assets/' prefix audioplayers applies,
 // so this resolves to assets/sounds/applause.mp3. The file itself is supplied
@@ -161,51 +176,115 @@ void main() async {
   if (firebaseReady) initAuthState();
 
   if (firebaseReady) {
-    // Analytics and Crashlytics BOTH collect only when !kDebugMode. See
-    // crash_reporting.dart for why; the same reasoning applies to analytics,
-    // and GA4 has no delete — a poisoned property cannot be cleaned up.
+    // Analytics, Crashlytics, and ads/analytics tracking all wait on the user's
+    // consent, resolved HERE before runApp so no tracking fires ahead of it.
+    // GA4 has no delete — a poisoned property cannot be cleaned up — so every
+    // lever below fails CLOSED.
     //
-    // NOTE this does NOT fully seal the property: PROFILE is kDebugMode ==
-    // false, so profile builds — which is how this app is verified on device on
-    // BOTH platforms — DO write to real GA4. A console-side internal-traffic
-    // filter covers that, and has its own fragility. See CLAUDE.md, Phase H.
+    // NOTE the !kDebugMode gates do NOT fully seal the property: PROFILE is
+    // kDebugMode == false, so profile builds — which is how this app is verified
+    // on device on BOTH platforms — DO write to real GA4. A console-side
+    // internal-traffic filter covers that, and has its own fragility. See
+    // CLAUDE.md, Phase H.
+
+    // Fail-closed defaults, declared OUTSIDE both trys so a throw/timeout in
+    // either leaves them safe. attGranted is not-applicable on Android (no ATT),
+    // so it starts true there; only iOS gates ad consent on it.
+    var consentGranted = false;
+    var attGranted = defaultTargetPlatform != TargetPlatform.iOS;
+
+    // CONSENT TRY — its own try. A UMP failure/timeout must NOT bleed into the
+    // analytics catch, and must NEVER hang before runApp (see _kConsentTimeout).
     try {
-      await initCrashReporting(enabled: !kDebugMode);
-      final firebaseAnalytics = FirebaseAnalytics.instance;
+      final params = ConsentRequestParameters(
+        // Debug-only: force the EEA form so the flow can be exercised. It only
+        // applies to a REGISTERED test device — UMP prints the device's hashed
+        // id to the log on first run; paste it into testIdentifiers to actually
+        // see the form. Empty until then (an invented id does nothing).
+        consentDebugSettings: kDebugMode
+            ? ConsentDebugSettings(
+                debugGeography: DebugGeography.debugGeographyEea,
+                testIdentifiers: const [], // TODO(rohan): device hash from first-run log
+              )
+            : null,
+      );
+      // requestConsentInfoUpdate is callback-based; bridge it to a Future so it
+      // can be timeout-bounded. Guard both listeners against double-completion.
+      final completer = Completer<void>();
+      ConsentInformation.instance.requestConsentInfoUpdate(
+        params,
+        () {
+          if (!completer.isCompleted) completer.complete();
+        },
+        (FormError e) {
+          if (!completer.isCompleted) completer.completeError(e);
+        },
+      );
+      await completer.future.timeout(_kConsentTimeout);
+      await ConsentForm.loadAndShowConsentFormIfRequired((FormError? e) {
+        if (e != null) {
+          debugPrint('UMP consent form dismissed with error: ${e.message}');
+        }
+      });
+      final status = await ConsentInformation.instance.getConsentStatus();
+      consentGranted = status == ConsentStatus.obtained;
+    } catch (e, st) {
+      // Fail closed: consentGranted stays false. Own debugPrint, distinct from
+      // the analytics catch, so a UMP failure and an analytics-init failure are
+      // never confused in the log.
+      debugPrint(
+        'UMP consent resolution failed (non-fatal, fail-closed): $e\n$st',
+      );
+    }
+
+    // ANALYTICS TRY — consumes the booleans. The ccd5c99 order is preserved
+    // across the applyConsent boundary: traffic_type (here) is awaited BEFORE
+    // applyConsent's setAnalyticsCollectionEnabled and its global assign.
+    try {
+      // Handler wiring only — the collection flag is owned by applyConsent
+      // (lever c), so Crashlytics flips off live on a Settings revoke.
+      await initCrashReporting();
       // Marks PROFILE-build events as internal so a GA4 data filter can exclude
-      // them from the real property. Profile is the culprit: debug has
-      // collection off entirely, release must never set this, and profile is
-      // both kDebugMode == false (so it DOES collect) and exactly how this app
-      // is device-verified on both platforms. kProfileMode is automatic and
-      // cannot be forgotten the way a hand-flipped const would be.
-      //
-      // ⚠️ The IP-based "Define internal traffic" rule this replaces DOES NOT
-      // EXIST for app streams — it is a web-stream tag setting. This parameter
-      // is the app-stream equivalent, and the GA4 filter keys on `traffic_type`.
-      // It must be an EVENT parameter, not a user property: the filter cannot
-      // read a user-scoped dimension.
-      //
-      // ⚠️ ORDERING IS LOAD-BEARING — do not reorder this block without
-      // preserving it. Set BEFORE setAnalyticsCollectionEnabled so nothing
-      // collects unlabeled, and BEFORE the `analytics` global is assigned so a
-      // throw here FAILS CLOSED (no analytics at all) rather than open
-      // (unlabeled dev events in production, which GA4 cannot delete). Release
-      // is untouched either way — kProfileMode is false there.
-      //
-      // ⚠️ Cannot label what fires before Dart gets control: the native SDK
-      // auto-inits before main(), so an early automatic event (first_open,
-      // session_start) may land unlabeled. Small residue, expected, not a bug.
+      // them from the real property. Profile is the culprit: debug collects
+      // nothing, release must never set this, and profile is both kDebugMode ==
+      // false (so it DOES collect) and exactly how this app is device-verified.
+      // kProfileMode is automatic and cannot be forgotten the way a hand-flipped
+      // const would be. Must be an EVENT parameter (the GA4 filter cannot read a
+      // user-scoped dimension) and must be set BEFORE applyConsent enables
+      // collection, so nothing collects unlabeled. (first_open/session_start
+      // fire before Dart runs and may land unlabeled — small residue, expected.)
       if (kProfileMode) {
-        await firebaseAnalytics.setDefaultEventParameters(const {
+        await FirebaseAnalytics.instance.setDefaultEventParameters(const {
           'traffic_type': 'internal',
         });
       }
-      await firebaseAnalytics.setAnalyticsCollectionEnabled(!kDebugMode);
-      analytics = FirebaseAnalyticsService(firebaseAnalytics);
+      // Phase 1: ad params computed from attGranted, which is still false on iOS
+      // here (ATT is not asked until after the first frame — see below).
+      await applyConsent(consentGranted: consentGranted, attGranted: attGranted);
     } catch (e, st) {
       // Non-fatal, same posture as Firebase init above: telemetry must never be
       // the reason the app fails to launch. `analytics` stays the no-op.
       debugPrint('Analytics/Crashlytics init failed (non-fatal): $e\n$st');
+    }
+
+    // ATT — Phase 2, iOS only, AFTER the first frame. ATT no-ops if the app is
+    // not yet active, so it CANNOT run in main() before runApp. On grant,
+    // re-apply to upgrade adUserData/adPersonalization (setConsent is built for
+    // repeat calls). ⚠️ ATT also no-ops silently AND Apple rejects the build
+    // until NSUserTrackingUsageDescription is added to Info.plist (separate
+    // follow-up) — so device ATT verification is pending that key.
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        final status =
+            await AppTrackingTransparency.requestTrackingAuthorization();
+        if (status == TrackingStatus.authorized) {
+          attGranted = true;
+          await applyConsent(
+            consentGranted: consentGranted,
+            attGranted: attGranted,
+          );
+        }
+      });
     }
   }
 

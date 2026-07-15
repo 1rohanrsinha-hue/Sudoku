@@ -1,5 +1,7 @@
 import 'package:engine/engine.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
+import 'package:firebase_crashlytics/firebase_crashlytics.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/widgets.dart';
 
 // The ONE place this app talks to Firebase Analytics. Gameplay code calls the
@@ -209,3 +211,51 @@ class ScreenViewObserver extends NavigatorObserver {
 // any code path that runs before main() finishes wiring — or when Firebase
 // failed to init — is safe by construction.
 AnalyticsService analytics = const NoopAnalyticsService();
+
+// Applies the resolved consent booleans to the call-time levers. Called from
+// THREE sites so every entry point is symmetric: main()'s launch Phase 1, the
+// post-first-frame ATT upgrade (main.dart), and the Settings "Manage consent"
+// revoke/grant (settings_screen.dart). A Settings revoke therefore flips BOTH
+// analytics AND Crashlytics off live this session — there is no path where one
+// is off and the other on by entry point.
+//
+// Order is load-bearing (the ccd5c99 rule): setConsent -> collection toggles ->
+// global assign. traffic_type (setDefaultEventParameters) is set in main()
+// BEFORE this runs, so nothing collects unlabeled; the global is assigned LAST,
+// so a throw anywhere here leaves it at the fail-closed no-op.
+//
+// ⚠️ POLICY, pending Amit's ruling: gating Crashlytics (lever c) on ad-consent
+// may be over-tight — crash telemetry can often stand on legitimate interest,
+// independent of ad/analytics consent. Held FAIL-CLOSED for now. To flip it,
+// change the ONE crashlytics gate below to `!kDebugMode` alone; because BOTH the
+// launch path and the revoke path go through applyConsent, that single change
+// moves launch and revoke together (the whole reason lever c lives here, not in
+// main()).
+Future<void> applyConsent({
+  required bool consentGranted,
+  required bool attGranted,
+}) async {
+  final fa = FirebaseAnalytics.instance;
+  // Google Consent Mode signals — lever (d). Always called (granted OR denied):
+  // a denied state sends cookieless pings, which is the point. The three
+  // Web-only params (functionality/personalization/security storage) are omitted
+  // — no-ops on iOS/Android per firebase_analytics 12.4.3 source.
+  // adUserData/adPersonalization additionally require ATT on iOS; attGranted is
+  // true/not-applicable on Android.
+  await fa.setConsent(
+    analyticsStorageConsentGranted: consentGranted,
+    adStorageConsentGranted: consentGranted,
+    adUserDataConsentGranted: consentGranted && attGranted,
+    adPersonalizationSignalsConsentGranted: consentGranted && attGranted,
+  );
+  // Lever (c) — Crashlytics collection. See the POLICY note above.
+  await FirebaseCrashlytics.instance.setCrashlyticsCollectionEnabled(
+    !kDebugMode && consentGranted,
+  );
+  // Lever (b) — analytics collection.
+  await fa.setAnalyticsCollectionEnabled(!kDebugMode && consentGranted);
+  // Lever (a) — the global gameplay reads. Fail-closed no-op without consent.
+  analytics = consentGranted
+      ? FirebaseAnalyticsService(fa)
+      : const NoopAnalyticsService();
+}
