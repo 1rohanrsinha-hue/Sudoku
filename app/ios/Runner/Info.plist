@@ -28,7 +28,7 @@
 	     (from the plugin's own example app), not ours; replace with the real
 	     AdMob iOS app ID before release. -->
 	<key>GADApplicationIdentifier</key>
-	<string>ca-app-pub-3940256099942544~1458002511</string>
+	<string>ca-app-pub-8075481873387173~4371483678</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<!-- Required for ATT: without this key iOS silently skips the prompt AND Apple rejects. String is user-facing (shown in the ATT dialog). -->
