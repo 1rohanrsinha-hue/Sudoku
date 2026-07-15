@@ -59,10 +59,13 @@ int _clampBudgetField(dynamic raw) {
 }
 
 class PersistedGameState {
+  // v4 (from v3): dropped the dead hintUsed flag, renamed the persisted key
+  // 'hints' -> 'hintsRemaining' (Dart field hintCount unchanged), and added
+  // isReplay (so a resumed replay stays ineligible for a best time).
   // v3 (from v2): added hintBudget + mistakeLimit (the game's configured
-  // budgets, so a resumed game keeps the budget it STARTED with). Pre-v3 saves
+  // budgets, so a resumed game keeps the budget it STARTED with). Pre-v4 saves
   // are discarded, not migrated — see fromJson's version gate.
-  static const _schemaVersion = 3;
+  static const _schemaVersion = 4;
 
   final int gridSize;
   final List<int> board;              // flat row-major, 0 = empty
@@ -74,13 +77,13 @@ class PersistedGameState {
   final int elapsedMs;
   final int mistakeCount;
   final int mistakeLimit;             // the game's configured mistake limit (v3)
-  final int hintCount;                // hints REMAINING (legacy JSON key 'hints'; rename to 'hintsRemaining' deferred to Phase H)
+  final int hintCount;                // hints REMAINING (JSON key 'hintsRemaining' as of v4; Dart field name kept)
   final int hintBudget;               // the game's configured starting hint budget (v3)
-  final bool hintUsed;
   final bool gameStarted;
   final String targetDifficulty;      // Difficulty.name; required for 6×6 label
   final String gradedDifficulty;      // _difficulty.name at save time; drives label + stats key on restore
   final bool paused;
+  final bool isReplay;                // true = re-run of a seen board; never eligible for a best time (v4)
 
   const PersistedGameState({
     required this.gridSize,
@@ -95,11 +98,11 @@ class PersistedGameState {
     required this.mistakeLimit,
     required this.hintCount,
     required this.hintBudget,
-    required this.hintUsed,
     required this.gameStarted,
     required this.targetDifficulty,
     required this.gradedDifficulty,
     required this.paused,
+    required this.isReplay,
   });
 
   Map<String, dynamic> toJson() => {
@@ -114,13 +117,13 @@ class PersistedGameState {
         'elapsedMs': elapsedMs,
         'mistakes': mistakeCount,
         'mistakeLimit': mistakeLimit,
-        'hints': hintCount,
+        'hintsRemaining': hintCount,
         'hintBudget': hintBudget,
-        'hintUsed': hintUsed,
         'gameStarted': gameStarted,
         'targetDifficulty': targetDifficulty,
         'gradedDifficulty': gradedDifficulty,
         'paused': paused,
+        'isReplay': isReplay,
       };
 
   static PersistedGameState? fromJson(Map<String, dynamic> json) {
@@ -169,13 +172,13 @@ class PersistedGameState {
         elapsedMs: (json['elapsedMs'] as num).toInt(),
         mistakeCount: (json['mistakes'] as num).toInt(),
         mistakeLimit: _clampBudgetField(json['mistakeLimit']),
-        hintCount: (json['hints'] as num).toInt(),
+        hintCount: (json['hintsRemaining'] as num).toInt(),
         hintBudget: _clampBudgetField(json['hintBudget']),
-        hintUsed: json['hintUsed'] as bool,
         gameStarted: json['gameStarted'] as bool,
         targetDifficulty: json['targetDifficulty'] as String,
         gradedDifficulty: json['gradedDifficulty'] as String,
         paused: json['paused'] as bool,
+        isReplay: (json['isReplay'] as bool?) ?? false,
       );
     } catch (_) {
       return null;

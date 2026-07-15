@@ -134,11 +134,11 @@ void main() {
       mistakeLimit: 5,
       hintCount: 1,
       hintBudget: 4,
-      hintUsed: true,
       gameStarted: true,
       targetDifficulty: 'medium',
       gradedDifficulty: 'easy',   // differs from target to confirm both fields round-trip independently
       paused: true,
+      isReplay: true,
     );
 
     // Full disk round-trip ──────────────────────────────────────────────────
@@ -156,11 +156,11 @@ void main() {
     expect(decoded.mistakeLimit, 5);
     expect(decoded.hintCount, 1);
     expect(decoded.hintBudget, 4);
-    expect(decoded.hintUsed, isTrue);
     expect(decoded.gameStarted, isTrue);
     expect(decoded.targetDifficulty, 'medium');
     expect(decoded.gradedDifficulty, 'easy');
     expect(decoded.paused, isTrue);
+    expect(decoded.isReplay, isTrue);
 
     // board, solution, given — deep list equality.
     expect(decoded.board, state.board, reason: 'board mismatch');
@@ -214,6 +214,14 @@ void main() {
         reason: 'undo[0] notes[2][1]');
     expect(rn1[4][2], containsAll([1, 3, 7]),
         reason: 'undo[1] notes[4][2]');
+
+    // isReplay defaults to false when the key is absent from a v4 payload.
+    final noReplay = Map<String, dynamic>.from(jsonDecode(jsonStr) as Map);
+    noReplay.remove('isReplay');
+    final dNoReplay = PersistedGameState.fromJson(noReplay);
+    expect(dNoReplay, isNotNull);
+    expect(dNoReplay!.isReplay, isFalse,
+        reason: 'absent isReplay defaults to false');
   });
 
   test('6×6 PersistedSnapshot toBoard round-trip', () {
@@ -299,7 +307,7 @@ void main() {
     // Missing required key: board absent.
     expect(
       PersistedGameState.fromJson({
-        'v': 3,
+        'v': 4,
         'gridSize': 9,
         // board intentionally omitted
         'solution': List<int>.filled(81, 1),
@@ -309,8 +317,7 @@ void main() {
         'redo': <dynamic>[],
         'elapsedMs': 1000,
         'mistakes': 0,
-        'hints': 0,
-        'hintUsed': false,
+        'hintsRemaining': 0,
         'gameStarted': true,
         'targetDifficulty': 'easy',
         'gradedDifficulty': 'easy',
@@ -320,10 +327,12 @@ void main() {
       reason: 'missing board key should return null',
     );
 
-    // Missing required bool: hintUsed absent (cast to bool throws).
+    // Missing required bool: gameStarted absent (cast to bool throws). Retargeted
+    // from the old hintUsed case (that field was dropped at v4) — this preserves
+    // the "missing required bool -> null" corruption guard on a bool that remains.
     expect(
       PersistedGameState.fromJson({
-        'v': 3,
+        'v': 4,
         'gridSize': 9,
         'board': List<int>.filled(81, 0),
         'solution': List<int>.filled(81, 1),
@@ -333,15 +342,14 @@ void main() {
         'redo': <dynamic>[],
         'elapsedMs': 500,
         'mistakes': 0,
-        'hints': 0,
-        // hintUsed intentionally omitted
-        'gameStarted': false,
+        'hintsRemaining': 0,
+        // gameStarted intentionally omitted
         'targetDifficulty': 'hard',
         'gradedDifficulty': 'hard',
         'paused': false,
       }),
       isNull,
-      reason: 'missing hintUsed key should return null',
+      reason: 'missing gameStarted key should return null',
     );
 
     // PersistedSnapshot: non-map input.

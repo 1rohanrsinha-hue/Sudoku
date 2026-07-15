@@ -398,20 +398,6 @@ class _GameScreenState extends State<GameScreen>
   (int, int)? _selected;
   bool _notesMode = false;
   bool _sameNumberHighlight = true;
-  // DEAD as of the hinted-best-time change: hints no longer disqualify a solve,
-  // so nothing READS this any more. It is still set by _onHint, cleared by
-  // _onResetGame, and round-tripped through PersistedGameState.hintUsed.
-  //
-  // Kept deliberately rather than deleted. Removing it would drop a field from
-  // the saved-game schema, forcing v3 → v4, and that version gate HARD-DISCARDS
-  // existing saves — anyone mid-game on the previous build would lose it on
-  // upgrade. Not worth it for a dead bool.
-  //
-  // TODO(phase-h): delete _hintUsed and PersistedGameState.hintUsed together,
-  // as part of a schema bump that is happening anyway (the 'hints' →
-  // 'hintsRemaining' key rename is already parked there). See CLAUDE.md open
-  // items.
-  bool _hintUsed = false;
   bool _timerVisible = true;
   bool _completed = false;
   bool _failed = false;
@@ -421,19 +407,20 @@ class _GameScreenState extends State<GameScreen>
   // so the time is not earned. This is also why the WIN dialog deliberately has
   // no replay button — a replay after a win is a memorisation run.
   //
-  // AUDITABILITY: written in exactly ONE place (_onResetGame's setState, from
-  // its asReplay arg) and read in exactly ONE place (_checkWin's
-  // eligibleForBestTime). Keep it that way. A second assignment site is what
-  // would let it go stale — the same discipline as _profileCheck's ??= in
-  // auth_gate.dart. Note _onResetGame with asReplay:false (Settings > Reset
-  // current game) therefore CLEARS it, which is correct: reset is a fresh
-  // attempt, not a replay, and a stale true would silently bar a best time.
+  // AUDITABILITY: TWO legitimate write sites, both correct — the gameplay
+  // assignment in _onResetGame's setState (from its asReplay arg) AND the
+  // restore in _restoreFromSnapshot (from snap.isReplay). Consumed for the
+  // best-time DECISION in exactly ONE place (_checkWin's eligibleForBestTime);
+  // _saveGame also reads it, but only to serialize it (v4). A THIRD write site
+  // is the smell — same discipline as _profileCheck's ??= in auth_gate.dart.
+  // Note _onResetGame with asReplay:false (Settings > Reset current game) CLEARS
+  // it, which is correct: reset is a fresh attempt, not a replay, and a stale
+  // true would silently bar a best time.
   //
-  // NOT persisted: PersistedGameState has no field for it and the schema is
-  // frozen at v3 (a bump hard-discards existing saves). So a replay that is
-  // backgrounded and resumed comes back as a NON-replay and can set a best
-  // time. Known, accepted gap — see CLAUDE.md; the flag gets persisted at the
-  // Phase H v4 bump that is happening anyway.
+  // PERSISTED as of schema v4: PersistedGameState carries an isReplay field,
+  // written in _saveGame and read back in _restoreFromSnapshot — so a replay
+  // that is backgrounded and resumed comes back AS a replay and still cannot set
+  // a best time. This closes the resumed-replay gap that was accepted under v3.
   bool _isReplay = false;
   bool _isNewBestTime = false;
   bool _paused = false;
@@ -577,16 +564,19 @@ class _GameScreenState extends State<GameScreen>
       snap.redo.map((s) => _GameSnapshot(s.toBoard(_config), s.toNotes(size))),
     );
     _mistakeCount = snap.mistakeCount;
-    // TODO(Phase H): rename persisted key hintCount -> hintsRemaining. The key
-    // rename stayed deferred at schema v3 (which added hintBudget/mistakeLimit);
-    // the field is _hintsRemaining but still hydrates from the old 'hints' key.
+    // The persisted JSON key was renamed 'hints' -> 'hintsRemaining' at schema
+    // v4; the PersistedGameState field is still named hintCount (a cosmetic
+    // field rename was deliberately left out of scope). _hintsRemaining hydrates
+    // from snap.hintCount, which now serializes under the 'hintsRemaining' key.
     _hintsRemaining = snap.hintCount;
     // Budgets restored FROM THE SNAPSHOT, never re-read from current settings —
     // a resumed game keeps the budget it started with even if the menu changed.
     _hintBudget = snap.hintBudget;
     _mistakeLimit = snap.mistakeLimit;
-    _hintUsed = snap.hintUsed;
     _gameStarted = snap.gameStarted;
+    // The gap-closing line: a resumed replay comes back AS a replay, so it stays
+    // ineligible for a best time. Second (legitimate) write site — see the field.
+    _isReplay = snap.isReplay;
     _elapsedAtRestore = Duration(milliseconds: snap.elapsedMs);
     _boardVersion = 1;
     _paused = snap.paused;
@@ -853,8 +843,9 @@ class _GameScreenState extends State<GameScreen>
     // StatsRepository), so the label can never disagree with whether a best
     // time was actually stored.
     //
-    // Hints no longer disqualify a solve: _hintUsed is deliberately NOT passed
-    // any more. Every completion competes for the best time — EXCEPT a replay,
+    // Hints no longer disqualify a solve: hint usage is deliberately NOT passed
+    // to recordGameCompleted any more. Every completion competes for the best
+    // time — EXCEPT a replay,
     // which is a second run at a board the player has already seen and so
     // records the completion without ever setting the record. isNewBest comes
     // back false there, which suppresses the dialog's "New best time!" line for
@@ -1086,7 +1077,6 @@ class _GameScreenState extends State<GameScreen>
     setState(() {
       _puzzle.setValue(r, c, _solution.valueAt(r, c));
       _notes[r][c].clear();
-      _hintUsed = true;
       _hintsRemaining--;
       _selected = (r, c);
       _boardVersion++;
@@ -1179,7 +1169,6 @@ class _GameScreenState extends State<GameScreen>
       );
       _undoStack.clear();
       _redoStack.clear();
-      _hintUsed = false;
       // A reset is a fresh attempt at the SAME puzzle with the SAME budget —
       // not a settings re-read. _hintBudget/_mistakeLimit are deliberately kept.
       _hintsRemaining = _hintBudget;
@@ -1248,11 +1237,11 @@ class _GameScreenState extends State<GameScreen>
           mistakeLimit: _mistakeLimit,
           hintCount: _hintsRemaining,
           hintBudget: _hintBudget,
-          hintUsed: _hintUsed,
           gameStarted: _gameStarted,
           targetDifficulty: widget.targetDifficulty.name,
           gradedDifficulty: _difficulty.name,
           paused: _paused,
+          isReplay: _isReplay,
         ),
       ),
     );
