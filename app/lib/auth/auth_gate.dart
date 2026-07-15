@@ -351,8 +351,8 @@ class _ProfileCompletionScreenState extends State<_ProfileCompletionScreen> {
         // welcome.
         Navigator.of(context).pushReplacement(
           MaterialPageRoute(
-            // Named so FirebaseAnalyticsObserver logs a screen_view; an unnamed
-            // route logs nothing. The OTHER auth screens are AuthGate's swapped
+            // Named so screenViewObserver logs a screen_view; an unnamed route
+            // logs nothing. The OTHER auth screens are AuthGate's swapped
             // children, not routes, so they are not covered — that lands with
             // the consent batch (see CLAUDE.md, Phase H).
             settings: const RouteSettings(name: 'welcome'),

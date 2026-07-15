@@ -40,10 +40,6 @@ abstract class AnalyticsService {
   });
 
   Future<void> logScreenView(String screenName);
-
-  // A LIST, not a nullable observer, so MaterialApp's call site needs no null
-  // handling: empty for the no-op, one observer for the real thing.
-  List<NavigatorObserver> get navigatorObservers;
 }
 
 // The state before main() wires Firebase up, and the state if Firebase init
@@ -82,23 +78,12 @@ class NoopAnalyticsService implements AnalyticsService {
 
   @override
   Future<void> logScreenView(String screenName) async {}
-
-  @override
-  List<NavigatorObserver> get navigatorObservers => const [];
 }
 
 class FirebaseAnalyticsService implements AnalyticsService {
   FirebaseAnalyticsService(this._analytics);
 
   final FirebaseAnalytics _analytics;
-
-  @override
-  late final List<NavigatorObserver> navigatorObservers = [
-    FirebaseAnalyticsObserver(
-      analytics: _analytics,
-      nameExtractor: _screenNameOrNull,
-    ),
-  ];
 
   @override
   Future<void> logGameStarted({
@@ -166,13 +151,56 @@ class FirebaseAnalyticsService implements AnalyticsService {
 // back from GameScreen fires didPop on the home route, so this WOULD fire
 // routinely.
 //
-// SelectionScreen therefore logs itself explicitly (see its initState). Do not
-// "fix" this by mapping '/' to 'selection' — that would mislabel the auth
-// screens as the selection screen.
+// SelectionScreen therefore logs itself via a RouteAware subscription to
+// routeObserver (see its didPush/didPopNext in main.dart). Do not "fix" this by
+// mapping '/' to 'selection' — that would mislabel the auth screens as the
+// selection screen.
 String? _screenNameOrNull(RouteSettings settings) {
   final name = settings.name;
   if (name == null || name == '/') return null;
   return name;
+}
+
+// Screen-view logging + RouteAware plumbing. Two SEPARATE objects, both attached
+// to MaterialApp.navigatorObservers (see main.dart):
+//
+//   routeObserver      — the built-in RouteObserver that RouteAware widgets
+//                        subscribe to. SelectionScreen is NOT a pushed route
+//                        (AuthGate swaps it in as a child of home), so a
+//                        NavigatorObserver's didPush never sees it; it subscribes
+//                        here and logs itself on didPush/didPopNext instead.
+//   screenViewObserver — logs a screen_view for every NAMED pushed/replaced
+//                        route, reading the `analytics` global AT CALL TIME so a
+//                        consent no-op swap silences it centrally.
+//
+// Kept SEPARATE (not one class extending RouteObserver) so the built-in
+// RouteObserver's RouteAware dispatch is never at the mercy of a forgotten
+// super.didPush() call. ScreenViewObserver extends NavigatorObserver, whose
+// didPush/didReplace are empty, so it needs no super call.
+//
+// didReplace is NOT optional: 'game' (when it replaces the loading screen) and
+// the post-signup 'welcome' both arrive via pushReplacement, which fires
+// didReplace, not didPush.
+final RouteObserver<ModalRoute<dynamic>> routeObserver =
+    RouteObserver<ModalRoute<dynamic>>();
+
+final ScreenViewObserver screenViewObserver = ScreenViewObserver();
+
+class ScreenViewObserver extends NavigatorObserver {
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _log(route);
+  }
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    if (newRoute != null) _log(newRoute);
+  }
+
+  void _log(Route<dynamic> route) {
+    final name = _screenNameOrNull(route.settings);
+    if (name != null) analytics.logScreenView(name);
+  }
 }
 
 // Set once in main(), read everywhere. A mutable top-level global matching the

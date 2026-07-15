@@ -259,12 +259,13 @@ class SudokuApp extends StatelessWidget {
           final active = wallpaper != AppWallpaper.none;
           return MaterialApp(
             debugShowCheckedModeBanner: false,
-            // Empty when analytics is the no-op, so no null handling here. Logs
-            // screen_view for PUSHED routes only — SelectionScreen and the auth
-            // screens are AuthGate's swapped children, not routes, and the
-            // observer cannot see them. SelectionScreen logs itself; see its
-            // initState and _screenNameOrNull in analytics_service.dart.
-            navigatorObservers: analytics.navigatorObservers,
+            // Two observers, ALWAYS attached (not gated on the no-op): a consent
+            // swap of the `analytics` global silences logging at call time, not by
+            // detaching. routeObserver drives RouteAware — SelectionScreen is an
+            // AuthGate swapped child, not a pushed route, so it logs itself via a
+            // subscription; screenViewObserver logs screen_view for every NAMED
+            // pushed/replaced route. See analytics_service.dart.
+            navigatorObservers: [routeObserver, screenViewObserver],
             theme: active ? AppTheme.wallpaper : AppTheme.light,
             darkTheme: active ? AppTheme.wallpaper : AppTheme.dark,
             themeMode: active ? ThemeMode.dark : themeMode,
@@ -1032,9 +1033,9 @@ class _GameScreenState extends State<GameScreen>
     await Navigator.push(
       context,
       MaterialPageRoute(
-        // Named so FirebaseAnalyticsObserver can log a screen_view — an unnamed
-        // route logs NOTHING. Same name as the selection-screen push: one
-        // screen reached two ways is one screen in the data.
+        // Named so screenViewObserver can log a screen_view — an unnamed route
+        // logs NOTHING. Same name as the selection-screen push: one screen
+        // reached two ways is one screen in the data.
         settings: const RouteSettings(name: 'settings'),
         builder: (_) => SettingsScreen(
           inGame: true,
@@ -2245,7 +2246,7 @@ class SelectionScreen extends StatefulWidget {
   State<SelectionScreen> createState() => _SelectionScreenState();
 }
 
-class _SelectionScreenState extends State<SelectionScreen> {
+class _SelectionScreenState extends State<SelectionScreen> with RouteAware {
   // A getter, deliberately NOT a cached `late final`: currentUserScope() stays
   // re-evaluated per use, so no stale uid survives a sign-out or an account
   // deletion while this screen is still mounted. Production behaviour is
@@ -2257,6 +2258,12 @@ class _SelectionScreenState extends State<SelectionScreen> {
   PersistedGameState? _savedGame;
   bool _starting = false;
   final Random _seedRng = Random();
+
+  // The route this screen's RouteAware is subscribed to (home '/' in the normal
+  // path, or the unnamed post-signup route). Tracked so a repeated
+  // didChangeDependencies re-subscribes only when the route actually changes —
+  // subscribe() re-fires didPush(), which would otherwise double-log 'selection'.
+  ModalRoute<dynamic>? _subscribedRoute;
 
   // How long a fresh generation is given to finish before the loading screen
   // appears. Below this, Play navigates straight into GameScreen with no
@@ -2285,19 +2292,37 @@ class _SelectionScreenState extends State<SelectionScreen> {
   @override
   void initState() {
     super.initState();
-    // Logged EXPLICITLY because this screen is not a route: AuthGate swaps it in
-    // as a child of the home route, so the navigator observer never sees it and
-    // would report the app's most-viewed screen ZERO times.
-    //
-    // ⚠️ UNDERCOUNTS, deliberately and knowably: initState runs once per MOUNT,
-    // and returning from GameScreen does not remount this screen (it was never
-    // popped — it sits under the pushed route). So this fires once per AuthGate
-    // mount, NOT once per visit, and `selection` will read low against `game` /
-    // `settings`. Do not read it as a true screen count. A real fix is a
-    // RouteAware/RouteObserver subscription — real machinery, deferred to the
-    // consent batch with the auth screens. See CLAUDE.md, Phase H.
-    unawaited(analytics.logScreenView('selection'));
     _reloadSavedGame();
+  }
+
+  // SelectionScreen is not a pushed route (AuthGate swaps it in as a child of
+  // home), so a NavigatorObserver's didPush never sees it and screenViewObserver
+  // cannot log it. Instead it subscribes to routeObserver and logs itself:
+  // didPush fires on first arrival (subscribe() calls it immediately), and
+  // didPopNext fires on RETURN from GameScreen/Settings/etc. — which is the
+  // undercount fix the old initState-only log could not do (initState runs once
+  // per mount, and returning here never remounts this screen).
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route is ModalRoute<dynamic> && route != _subscribedRoute) {
+      if (_subscribedRoute != null) routeObserver.unsubscribe(this);
+      _subscribedRoute = route;
+      routeObserver.subscribe(this, route);
+    }
+  }
+
+  @override
+  void didPush() => unawaited(analytics.logScreenView('selection'));
+
+  @override
+  void didPopNext() => unawaited(analytics.logScreenView('selection'));
+
+  @override
+  void dispose() {
+    routeObserver.unsubscribe(this);
+    super.dispose();
   }
 
   void _reloadSavedGame() {
