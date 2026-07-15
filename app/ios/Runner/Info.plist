@@ -31,6 +31,9 @@
 	<string>ca-app-pub-3940256099942544~1458002511</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<!-- Required for ATT: without this key iOS silently skips the prompt AND Apple rejects. String is user-facing (shown in the ATT dialog). -->
+	<key>NSUserTrackingUsageDescription</key>
+	<string>This lets us show you ads that are more relevant to you.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
