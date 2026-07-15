@@ -1,5 +1,4 @@
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/foundation.dart' show kProfileMode;
 import 'package:flutter/material.dart';
 import 'app_background.dart';
 import 'auth/auth_service.dart';
@@ -362,26 +361,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onTap: _deleteAccount,
           ),
         ],
-        // ===== TEMP: Crashlytics first-report verification. REMOVE before release. =====
-        // Throws an UNCAUGHT ASYNC Dart error via Future(...) so it escapes the
-        // gesture try/catch and reaches PlatformDispatcher.instance.onError ->
-        // recordError(fatal: true) (crash_reporting.dart:33-36), NOT
-        // FlutterError.onError. kProfileMode-gated: only ever visible in a
-        // profile build (where handlers are installed AND we device-verify);
-        // compiled out of debug and release, so it cannot ship to users.
-        if (kProfileMode) ...[
-          _Divider(),
-          _ActionTile(
-            label: 'TEST CRASH (temp)',
-            labelColor: const Color(0xFFD32F2F),
-            onTap: () => Future<void>(
-              () => throw StateError(
-                'TEST CRASH: Crashlytics verification (temporary, remove before release)',
-              ),
-            ),
-          ),
-        ],
-        // ===== END TEMP =====
         const SizedBox(height: 32),
       ],
     );
