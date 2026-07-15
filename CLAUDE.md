@@ -144,6 +144,29 @@ history folded in). Latest: `2370fdb` (background-isolate generation + loading s
 
 ### Phase H — ACTIVE / NEXT (AdMob, IAP, consent, analytics)
 
+#### ⏸ PARKED STATE / CRITICAL PATH (2026-07-15) — read this FIRST
+
+The code is far along; what's holding launch is **not** code. This captures the launch plan + the current blocker, which otherwise live only in a planning conversation. Cross-references existing entries rather than repeating their detail.
+
+**1. GATING REALITY (Rohan's status read, 2026-07-15 — a status read, NOT a hard-confirmed fact):** store-account verification (**Apple Developer** + **Google Play org**) is gated on **Amit's COMPANY WEBSITE going live** — the URL is required for the verification application. The site is **planned / in progress, NOT yet live.** The **same website** also hosts the **`app-ads.txt`** file AdMob needs for **full ad serving** (apps created after Jan 2025 face *limited* serving until verified). So **one unlock — website live — clears BOTH the store accounts AND AdMob serving.** **This is THE critical-path dependency:** nothing store-side or serving-side moves until the site is live and verification clears. Sequence: **website live → link URL to both dev-account verification applications → wait for verification → final touches → publish.**
+
+**2. FRONT-LOADABLE NOW** (no store accounts, no website needed — do these to shrink the post-verification tail):
+- **WS3b code half** — create the AdMob app as **"Unpublished"** (supported without a store listing), get the real App IDs, do the **launch-verified ID swap** (`AndroidManifest.xml` `APPLICATION_ID` + `Info.plist` `GADApplicationIdentifier` — see the RELEASE BLOCKER item under Workstream 3), and verify the **REAL UMP consent form**. **Keep the launch-crash caution** (a wrong ID crashes before Dart runs; only a launch proves it). **⚠️ ONE IRREVERSIBLE CHOICE:** the AdMob **account type (individual vs org) is permanent** and the **org name must match tax filings** — confirm the AdMob account is the correct org *before* adding the app.
+- **Saved-game schema v3 → v4** — the queued three-rider batch (see "Deferred to Phase H").
+- **Device ATT run** (iPhone, profile mode) — verify the prompt actually fires (the plist key landed in `a075cdd`; the on-device run is the last ATT verification).
+- **Aurora wallpaper decision** — fix the gate / restrict / accept (see "Deferred to Phase H" + `docs/ASSETS.md`).
+- **iOS symbolication decision** — the dSYM approach, pick 1 of 3 (see the unsymbolicated-frames open item under Workstream 1).
+- **Privacy policy** — draft + host (just a page; does not need the store accounts).
+- **Store listing assets** — screenshots, description, icon (all capturable now).
+
+**3. DEFERRED until website → verification** (the post-verification tail):
+- **WS4 — Remove-Ads IAP** ($2.99 planned, see Decisions #5) — needs the **store console** to create the product.
+- **AdMob FULL AD SERVING** — needs **`app-ads.txt`** on the live website.
+- **Data Safety form** (Google) + **App Privacy details** (Apple).
+- **Actual store submission** + review latency.
+
+**4. THE PLAN:** front-load everything in (2); at that point the app is **"code-complete except submission,"** sitting only on **website → verification.** Rohan may start a second app while waiting. When accounts exist, resume at the deferred tail in (3).
+
 **Scope:** AdMob banner/interstitial/rewarded, Remove-Ads IAP (StoreKit + Play Billing + Restore Purchases), UMP + ATT consent, Firebase Analytics + Crashlytics.
 
 #### Workstream 1 — Firebase Analytics + Crashlytics — ✅ COMPLETE (2026-07-15): ANALYTICS 5/5 DEVICE-VERIFIED (`44a0c66`) + CRASHLYTICS VERIFIED (first report on physical A04e, profile)
