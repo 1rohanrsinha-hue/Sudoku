@@ -36,9 +36,9 @@
              code anywhere in the app. The build succeeds without it; the app does
              not run.
 
-             This is Google's PUBLIC TEST App ID (the one in the google_mobile_ads
-             example app), not ours. Replace with the real AdMob Android app ID
-             before release. -->
+             This is the REAL Splendid Sudoku Android App ID (publisher
+             pub-8075481873387173), swapped in from Google's public test ID in
+             547d686 and launch-verified on device. -->
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
             android:value="ca-app-pub-8075481873387173~8446460059" />
