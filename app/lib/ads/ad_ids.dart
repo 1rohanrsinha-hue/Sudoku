@@ -31,11 +31,20 @@ const kUseTestAds = true;
 const _testBannerAndroid = 'ca-app-pub-3940256099942544/6300978111';
 const _testBannerIos = 'ca-app-pub-3940256099942544/2934735716';
 
+// Google's public test interstitial units, from the same source
+// (example/lib/main.dart, the _createInterstitialAd site).
+const _testInterstitialAndroid = 'ca-app-pub-3940256099942544/1033173712';
+const _testInterstitialIos = 'ca-app-pub-3940256099942544/4411468910';
+
 // defaultTargetPlatform, NOT dart:io's Platform.isAndroid. This is correctness,
 // not style: under flutter_test, Platform reports the HOST (macOS), so
 // Platform.isAndroid would be false and the iOS branch would be taken silently.
 // The rest of this app already reads defaultTargetPlatform for the same reason
 // (main.dart, settings_screen.dart).
-String get bannerAdUnitId => defaultTargetPlatform == TargetPlatform.android
-    ? _testBannerAndroid
-    : _testBannerIos;
+bool get _isAndroid => defaultTargetPlatform == TargetPlatform.android;
+
+String get bannerAdUnitId =>
+    _isAndroid ? _testBannerAndroid : _testBannerIos;
+
+String get interstitialAdUnitId =>
+    _isAndroid ? _testInterstitialAndroid : _testInterstitialIos;

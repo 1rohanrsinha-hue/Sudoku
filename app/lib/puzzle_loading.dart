@@ -61,11 +61,16 @@ class GameLoadingScreen extends StatefulWidget {
   /// Invoked once generation succeeds, with this widget's own BuildContext
   /// (so the caller can pushReplacement against the right Navigator) and the
   /// result. The caller owns navigation — this widget does not construct or
-  /// push GameScreen itself — so every path into GameScreen (pool hit, fast
-  /// generation, slow generation via this loading screen) funnels through
-  /// one shared navigation tail in the caller (see
-  /// SelectionScreen._navigateToGame), which is also the Phase H new-game
-  /// interstitial seam.
+  /// push GameScreen itself — so every fresh-game path into GameScreen (pool
+  /// hit, fast generation, slow generation via this loading screen) funnels
+  /// through one shared navigation tail in the caller (see
+  /// SelectionScreen._navigateToGame).
+  ///
+  /// ⚠️ That tail is NOT the interstitial seam — this doc used to say it was.
+  /// Note where this callback runs: INSIDE this widget, with the spinner still
+  /// on screen. A fullscreen ad there would stack on the loading screen. The
+  /// interstitial hooks the completion/abandon breakpoint instead; the full
+  /// reasoning is at _navigateToGame.
   final void Function(BuildContext context, DifficultyResult result) onResult;
 
   @override

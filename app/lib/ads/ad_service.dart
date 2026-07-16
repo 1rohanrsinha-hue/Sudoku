@@ -29,6 +29,19 @@ abstract class AdService {
   // the player: CLAUDE.md's ad rules require a failed ad to proceed normally
   // with no error shown.
   Future<BannerAd?> loadBanner();
+
+  // Banks ONE interstitial for later. Fire-and-forget: no return value, never
+  // throws. Called at game start so the ad is ready long before the game ends —
+  // loading is not showing, so this does not touch the "never on app launch
+  // before any user action" rule (the only show-trigger is a played game).
+  Future<void> preloadInterstitial();
+
+  // Shows the banked interstitial if there IS one. Returns true iff an ad was
+  // handed to the SDK. NEVER throws and NEVER blocks: no ad banked (offline,
+  // no-fill, ads-removed, or one already spent) simply returns false and the
+  // caller carries on. The caller must already have navigated — this is fired
+  // unawaited, so it can never delay anything.
+  Future<bool> showInterstitialIfReady();
 }
 
 // The Remove-Ads IAP seam (WS4 — deferred until the store consoles exist, see
@@ -53,6 +66,12 @@ class FakeAdService implements AdService {
 
   @override
   Future<BannerAd?> loadBanner() async => null;
+
+  @override
+  Future<void> preloadInterstitial() async {}
+
+  @override
+  Future<bool> showInterstitialIfReady() async => false;
 }
 
 class GoogleAdService implements AdService {
@@ -113,6 +132,97 @@ class GoogleAdService implements AdService {
       return null;
     }
     return completer.future;
+  }
+
+  // The one banked interstitial. Null means "nothing to show" — which is the
+  // normal state, not an error. Nulled on show (one-shot: an interstitial is
+  // dead once displayed and must be reloaded), so the next preload re-banks.
+  InterstitialAd? _interstitial;
+
+  @override
+  Future<void> preloadInterstitial() async {
+    if (adsRemoved) return;
+    if (_interstitial != null) return; // already banked; don't stack requests
+    try {
+      await initialize();
+    } catch (e, st) {
+      debugPrint('MobileAds init failed (non-fatal, no interstitial): $e\n$st');
+      return;
+    }
+    // InterstitialAd.load is STATIC and its Future resolves when the REQUEST is
+    // dispatched, not when the ad arrives — the outcome lands on the callback.
+    // Same Completer bridge as loadBanner. Note onAdLoaded here is typed
+    // (GenericAdEventCallback<InterstitialAd>), so unlike the banner it needs no
+    // cast.
+    final completer = Completer<InterstitialAd?>();
+    try {
+      await InterstitialAd.load(
+        adUnitId: interstitialAdUnitId,
+        // Identical consent read to the banner's — adPersonalizationAllowed is
+        // written by applyConsent and defaults false, so no-consent and
+        // consent-never-ran both yield NON-personalized. One consent path for
+        // every ad format; there is no second rule for interstitials.
+        request: AdRequest(nonPersonalizedAds: !adPersonalizationAllowed),
+        adLoadCallback: InterstitialAdLoadCallback(
+          onAdLoaded: (ad) {
+            if (!completer.isCompleted) completer.complete(ad);
+          },
+          onAdFailedToLoad: (error) {
+            debugPrint('Interstitial failed to load (non-fatal): $error');
+            if (!completer.isCompleted) completer.complete(null);
+          },
+        ),
+      );
+    } catch (e, st) {
+      debugPrint('Interstitial load threw (non-fatal): $e\n$st');
+      return;
+    }
+    final ad = await completer.future;
+    if (ad == null) return;
+    // Ads may have been removed (WS4) while this was in flight. Don't bank it.
+    if (adsRemoved) {
+      ad.dispose();
+      return;
+    }
+    _interstitial = ad;
+  }
+
+  @override
+  Future<bool> showInterstitialIfReady() async {
+    if (adsRemoved) return false;
+    final ad = _interstitial;
+    if (ad == null) return false;
+    // Null the field BEFORE showing: one-shot. Two callers arriving together
+    // must not both show the same ad, and the ad is dead after display anyway.
+    _interstitial = null;
+    // MANDATORY per the plugin's own contract (ad_listeners.dart: "[Ad.dispose]
+    // should be called from [onAdFailedToShowFullScreenContent] and
+    // [onAdDismissedFullScreenContent]"). Nothing else disposes an interstitial
+    // — unlike BannerAd, no widget owns it — so omitting either leaks a native
+    // object. Must be set BEFORE show().
+    ad.fullScreenContentCallback = FullScreenContentCallback<InterstitialAd>(
+      onAdDismissedFullScreenContent: (ad) => ad.dispose(),
+      onAdFailedToShowFullScreenContent: (ad, error) {
+        debugPrint('Interstitial failed to show (non-fatal): $error');
+        ad.dispose();
+      },
+    );
+    try {
+      await ad.show();
+    } catch (e, st) {
+      debugPrint('Interstitial show threw (non-fatal): $e\n$st');
+      ad.dispose();
+      return false;
+    }
+    // TRUE MEANS DISPATCHED, NOT DISPLAYED — and that is a deliberate choice.
+    // show()'s Future resolves when the SDK accepts the call; whether pixels
+    // actually appeared arrives later on onAdShowedFullScreenContent /
+    // onAdFailedToShowFullScreenContent. Bridging that would need a second
+    // Completer for marginal gain, because the failure mode of the simpler
+    // version is safe: the caller stamps the frequency cap for an ad that may
+    // not have displayed, i.e. the player sees FEWER ads. Every uncertainty in
+    // this cap is steered the same way.
+    return true;
   }
 }
 

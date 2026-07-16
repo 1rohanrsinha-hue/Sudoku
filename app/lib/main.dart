@@ -19,6 +19,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:app_tracking_transparency/app_tracking_transparency.dart';
+import 'ads/ad_frequency.dart';
 import 'ads/ad_service.dart';
 import 'ads/banner_ad_slot.dart';
 import 'auth/firebase_options_dev.dart';
@@ -515,6 +516,55 @@ class _GameScreenState extends State<GameScreen>
       }
     });
     WidgetsBinding.instance.addObserver(this);
+
+    // Bank the exit interstitial now, at game START, so it is ready long before
+    // the game ends and the show is instant. A game starting means an exit is
+    // coming; a player who never starts one never costs a request. Loading is
+    // NOT showing, so this does not touch "never on app launch before any user
+    // action" — the only show-trigger is a played game ending
+    // (_maybeShowExitInterstitial).
+    //
+    // Unawaited and un-guarded: it touches no context and no setState (same
+    // shape as _maybeRefillPool), and preloadInterstitial never throws. One
+    // preload site is enough — the service nulls its banked ad on show, so the
+    // NEXT game's initState re-banks. A replay right after a shown ad finds
+    // nothing banked, which the 3-minute cap would have blocked anyway.
+    if (!adsRemoved) unawaited(ads.preloadInterstitial());
+  }
+
+  // Fire-and-forget interstitial at the completion / abandon breakpoint —
+  // CLAUDE.md's "at natural breakpoints only (after completion/abandon...)".
+  // Called from the three sites that END a played game and return toward
+  // SelectionScreen: the completion dialog's New Game, the game-over dialog's
+  // New Game, and confirmed abandon.
+  //
+  // ⚠️ CALLED AFTER navigation, never before, and NEVER awaited by the caller.
+  // That ordering is what makes "ads must NEVER block or degrade play" true by
+  // construction rather than by care: the exit has already happened, so no ad —
+  // slow, absent, or broken — can delay it. The ad lands over SelectionScreen, a
+  // static view, with GameScreen already torn down.
+  //
+  // ⚠️ NOT hooked to "the dialog was dismissed". The game-over dialog's OTHER
+  // action, "Play this again", also dismisses it — and returns to a LIVE BOARD,
+  // not to SelectionScreen. A dismiss-level hook would drop a fullscreen ad onto
+  // a fresh puzzle, i.e. mid-puzzle, which the ad rules forbid outright. The
+  // three New-Game/abandon buttons are hooked individually for exactly that
+  // reason; do not "simplify" this into one dialog-level hook.
+  //
+  // No context, no setState, no mounted guard needed — same precedent as
+  // _maybeRefillPool and the unawaited GameStateRepository().clear().
+  void _maybeShowExitInterstitial() {
+    unawaited(() async {
+      // Records that this game happened AND returns whether the cap allows an
+      // ad, reading the games count from BEFORE this game (so game #1 skips).
+      // False on first game, inside the 3-minute window, or any read failure.
+      if (!await const AdFrequency().onGameEnded()) return;
+      // Only stamp the cap if an ad was actually handed to the SDK. A no-fill
+      // must not burn the window — that would silently suppress the next one.
+      if (await ads.showInterstitialIfReady()) {
+        await const AdFrequency().recordShown();
+      }
+    }());
   }
 
   @override
@@ -946,8 +996,13 @@ class _GameScreenState extends State<GameScreen>
         actionsAlignment: MainAxisAlignment.center,
         actions: [
           ElevatedButton(
-            onPressed: () =>
-                Navigator.of(context).popUntil((route) => route.isFirst),
+            // Navigate FIRST, ad SECOND — see _maybeShowExitInterstitial. The
+            // exit is synchronous and cannot be delayed by the ad; the ad then
+            // lands over SelectionScreen with this screen already torn down.
+            onPressed: () {
+              Navigator.of(context).popUntil((route) => route.isFirst);
+              _maybeShowExitInterstitial();
+            },
             style: ElevatedButton.styleFrom(
               backgroundColor: cs.primary,
               foregroundColor: cs.onPrimary,
@@ -1019,8 +1074,11 @@ class _GameScreenState extends State<GameScreen>
             mainAxisSize: MainAxisSize.min,
             children: [
               ElevatedButton(
-                onPressed: () =>
-                    Navigator.of(context).popUntil((route) => route.isFirst),
+                // Navigate FIRST, ad SECOND — see _maybeShowExitInterstitial.
+                onPressed: () {
+                  Navigator.of(context).popUntil((route) => route.isFirst);
+                  _maybeShowExitInterstitial();
+                },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: cs.primary,
                   foregroundColor: cs.onPrimary,
@@ -1038,6 +1096,13 @@ class _GameScreenState extends State<GameScreen>
                 // Pops the dialog only (it is the topmost route), leaving the
                 // GameScreen mounted — the same _GameScreenState, the same
                 // puzzle and solution already in memory. Nothing is generated.
+                //
+                // ⚠️ DELIBERATELY NO INTERSTITIAL HERE, unlike New Game above.
+                // This returns the player to a LIVE BOARD, not toward
+                // SelectionScreen — an ad here is mid-puzzle, which the ad rules
+                // forbid, and it interrupts someone who just asked to replay NOW.
+                // This is also why the ad hooks the two buttons individually
+                // rather than the dialog's dismissal, which would catch both.
                 onPressed: () {
                   Navigator.of(context).pop();
                   _onResetGame(asReplay: true);
@@ -1272,6 +1337,12 @@ class _GameScreenState extends State<GameScreen>
   }
 
   void _onExitGame() {
+    // ⚠️ NO INTERSTITIAL on this branch, deliberately. A game "counts as
+    // started" only once the player enters their first number (CLAUDE.md's
+    // Player-statistics rules — idle opens don't count), so this exit is not a
+    // played game at all: the player opened a board and left without touching
+    // it. An ad here would be an ad for a game that never happened. Only the
+    // CONFIRMED-abandon branch below is a real breakpoint.
     if (!_gameStarted) {
       Navigator.popUntil(context, (r) => r.isFirst);
       return;
@@ -1304,7 +1375,13 @@ class _GameScreenState extends State<GameScreen>
     ).then((confirmed) {
       if (confirmed == true && mounted) {
         unawaited(GameStateRepository(currentUserScope()).clear());
+        // Navigate FIRST, ad SECOND — see _maybeShowExitInterstitial. A
+        // confirmed abandon of a STARTED game is a played game ending and
+        // returning toward SelectionScreen, i.e. a real breakpoint. (Cancel and
+        // barrier-dismiss both land here as confirmed != true and do nothing —
+        // the player stays in the game, so there is no breakpoint and no ad.)
         Navigator.popUntil(context, (r) => r.isFirst);
+        _maybeShowExitInterstitial();
       }
     });
   }
@@ -2546,11 +2623,26 @@ class _SelectionScreenState extends State<SelectionScreen> with RouteAware {
     unawaited(PuzzlePool().refill(config, target));
   }
 
-  // Single shared navigation tail — every path that ends in GameScreen (pool
-  // hit, fast generation, slow generation via GameLoadingScreen) funnels
-  // through here. This is the Phase H new-game-interstitial seam: an ad
-  // would show here, before navigating, once that's built — one gate in one
-  // place rather than one per path. No ad code yet.
+  // Single shared navigation tail — every FRESH-game path (pool hit, fast
+  // generation, slow generation via GameLoadingScreen) funnels through here.
+  // (Resume does not: _onResume pushes GameScreen directly.)
+  //
+  // ⚠️ THIS IS NOT THE INTERSTITIAL SEAM, despite reading like the obvious one.
+  // This comment used to claim it was; it was wrong, and the reasons are worth
+  // keeping so nobody re-proposes it:
+  //
+  //   1. It STACKS. On the slow path this is called from the onResult closure
+  //      BELOW, which runs inside GameLoadingScreen while the spinner is on
+  //      screen — a fullscreen ad there covers the spinner and then
+  //      pushReplacement fires underneath it.
+  //   2. It DELAYS a ready game. On the pool-hit and fast paths the puzzle is
+  //      already generated and in hand, so an ad before navigating is pure added
+  //      latency on a game that was ready to play — "ads must NEVER block or
+  //      degrade play".
+  //
+  // The interstitial hooks the COMPLETION/ABANDON breakpoint instead, where the
+  // game is already over and nothing is generating — see
+  // _maybeShowExitInterstitial in _GameScreenState.
   Future<void> _navigateToGame(
     BuildContext context,
     GridConfig config,
