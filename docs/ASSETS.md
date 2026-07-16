@@ -90,10 +90,15 @@ anywhere else in the app** — the statistics tables, the rules prose, and the
 settings rows are all painted over the same wallpaper and **have never been
 measured at all.**
 
-**Observed instance: Aurora Gradient starves the statistics tables.** On the
-statistics screen in wallpaper mode, the grey difficulty labels (Beginner /
-Easy / Medium / Hard) sit on Aurora's pale orange-pink band and are **barely
-readable.** Seen on the API 36 emulator, 2026-07-14.
+**Observed instance: Aurora Gradient statistics-table labels — RESOLVED
+(2026-07-15, physical hardware).** On the statistics screen in wallpaper mode,
+the grey difficulty labels (Beginner / Easy / Medium / Hard) sit on Aurora's
+pale orange-pink band and looked **barely readable on the API 36 emulator
+(2026-07-14).** Re-checked on physical hardware (iPhone + Samsung A04e,
+2026-07-15) they **read fine — the emulator did not reproduce on real screens** —
+so Aurora ships as-is with no change. **This resolves the one observed instance;
+it does NOT close the KNOWN HOLE above** — the gate still measured only the
+board, and the tables / prose / settings remain unmeasured on every other wallpaper.
 
 This is **pre-existing and has nothing to do with edge-to-edge enforcement** —
 it was surfaced by that run, not caused by it. And it is consistent with what
