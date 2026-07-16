@@ -36,6 +36,11 @@ const _testBannerIos = 'ca-app-pub-3940256099942544/2934735716';
 const _testInterstitialAndroid = 'ca-app-pub-3940256099942544/1033173712';
 const _testInterstitialIos = 'ca-app-pub-3940256099942544/4411468910';
 
+// Google's public test rewarded units, from the same source
+// (example/lib/main.dart, the _createRewardedAd site).
+const _testRewardedAndroid = 'ca-app-pub-3940256099942544/5224354917';
+const _testRewardedIos = 'ca-app-pub-3940256099942544/1712485313';
+
 // defaultTargetPlatform, NOT dart:io's Platform.isAndroid. This is correctness,
 // not style: under flutter_test, Platform reports the HOST (macOS), so
 // Platform.isAndroid would be false and the iOS branch would be taken silently.
@@ -48,3 +53,6 @@ String get bannerAdUnitId =>
 
 String get interstitialAdUnitId =>
     _isAndroid ? _testInterstitialAndroid : _testInterstitialIos;
+
+String get rewardedAdUnitId =>
+    _isAndroid ? _testRewardedAndroid : _testRewardedIos;

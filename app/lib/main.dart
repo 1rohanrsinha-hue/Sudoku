@@ -460,6 +460,13 @@ class _GameScreenState extends State<GameScreen>
   int _mistakeLimit = 3;
   int _hintsRemaining = 3;
   int _hintBudget = 3;
+  // Hints earned from rewarded ads this game. Counts UP and is never spent —
+  // _hintsRemaining is what a hint spends. It exists so _checkWin can derive
+  // hintsUsed accurately once _hintsRemaining can exceed _hintBudget: the old
+  // (_hintBudget - _hintsRemaining) went NEGATIVE the moment a grant pushed the
+  // count above the budget. Persisted at schema v5 (a hint granted before
+  // backgrounding must still count at completion).
+  int _hintsGranted = 0;
   Duration _elapsedAtRestore = Duration.zero;
 
   late Stopwatch _stopwatch;
@@ -530,6 +537,46 @@ class _GameScreenState extends State<GameScreen>
     // NEXT game's initState re-banks. A replay right after a shown ad finds
     // nothing banked, which the 3-minute cap would have blocked anyway.
     if (!adsRemoved) unawaited(ads.preloadInterstitial());
+
+    // ⚠️ NOT gated on adsRemoved, unlike the interstitial one line above — and
+    // the difference is the point, not an oversight. Remove-Ads kills banner and
+    // interstitial; REWARDED REMAINS opt-in, so a player who paid can still
+    // choose to watch one for a hint. See the carve-out note in ad_service.dart.
+    //
+    // setState on completion so the offer button un-greys the moment an ad
+    // lands: this resolves AFTER the first build, so without the rebuild the
+    // button would sit disabled until some unrelated setState happened to fire.
+    unawaited(_preloadRewarded());
+  }
+
+  Future<void> _preloadRewarded() async {
+    await ads.preloadRewarded();
+    if (mounted) setState(() {});
+  }
+
+  // The reward grant. Called ONLY from inside onUserEarnedReward (see
+  // showRewardedIfReady) — never on show, never on dismiss. A player who opens
+  // the ad and backs out early earns nothing, enforced by the plugin's own event
+  // separation rather than by a guard here.
+  //
+  // _hintsGranted counts UP beside _hintsRemaining and is never spent: it is
+  // what keeps _checkWin's hintsUsed honest once the count can exceed the
+  // budget. Increment BOTH or the derivation silently breaks.
+  void _onRewardEarned() {
+    if (!mounted) return;
+    setState(() {
+      _hintsRemaining++;
+      _hintsGranted++;
+    });
+    _saveGame();
+  }
+
+  Future<void> _onWatchAdForHint() async {
+    await ads.showRewardedIfReady(onEarned: _onRewardEarned);
+    // Re-bank for the next one regardless of whether a reward was earned — the
+    // ad is spent either way (one-shot). The setState inside re-greys the button
+    // until a new ad lands, so it always reflects real availability.
+    unawaited(_preloadRewarded());
   }
 
   // Fire-and-forget interstitial at the completion / abandon breakpoint —
@@ -601,6 +648,10 @@ class _GameScreenState extends State<GameScreen>
     _hintBudget = widget.hintBudget;
     _mistakeLimit = widget.mistakeLimit;
     _hintsRemaining = _hintBudget;
+    // Explicit rather than trusting the field initializer, matching the line
+    // above: _initFresh is the fresh-game contract, and every per-game counter
+    // it owns is seeded here where they can be read together.
+    _hintsGranted = 0;
     _isGiven = List.generate(
       _config.size,
       (r) => List.generate(_config.size, (c) => !_puzzle.isEmpty(r, c)),
@@ -647,6 +698,12 @@ class _GameScreenState extends State<GameScreen>
     // a resumed game keeps the budget it started with even if the menu changed.
     _hintBudget = snap.hintBudget;
     _mistakeLimit = snap.mistakeLimit;
+    // Restored, not recomputed: a hint granted by a rewarded ad BEFORE the app
+    // was backgrounded must still count at completion, or the resumed game
+    // reports a wrong (possibly negative) hintsUsed. This is the read side that
+    // makes persisting it worth anything — see the v5 note in
+    // persisted_game_state.dart.
+    _hintsGranted = snap.hintsGranted;
     _gameStarted = snap.gameStarted;
     // The gap-closing line: a resumed replay comes back AS a replay, so it stays
     // ineligible for a best time. Second (legitimate) write site — see the field.
@@ -895,7 +952,12 @@ class _GameScreenState extends State<GameScreen>
     // analytics event. The invariant is the single ASSIGNMENT site
     // (_onResetGame) — see the field.
     final isReplay = _isReplay;
-    final hintsUsed = _hintBudget - _hintsRemaining;
+    // (budget + granted) - remaining, NOT (budget - remaining). A rewarded ad
+    // (+1 hint) can push _hintsRemaining ABOVE _hintBudget, which made the old
+    // form report a NEGATIVE hintsUsed into GA4 — and GA4 has no delete. Adding
+    // the granted count restores the invariant the derivation always assumed:
+    // total hints available this game minus the ones still in hand.
+    final hintsUsed = (_hintBudget + _hintsGranted) - _hintsRemaining;
 
     // Logged here simply because every value it needs is already captured in
     // this block and there is nothing to wait for. This is NOT a teardown
@@ -1261,6 +1323,13 @@ class _GameScreenState extends State<GameScreen>
       // A reset is a fresh attempt at the SAME puzzle with the SAME budget —
       // not a settings re-read. _hintBudget/_mistakeLimit are deliberately kept.
       _hintsRemaining = _hintBudget;
+      // MUST zero alongside _hintsRemaining, and the two are a pair: the line
+      // above re-seeds to _hintBudget (NOT budget+granted), so a reset discards
+      // any ad-granted hints. Leaving _hintsGranted set would then make
+      // hintsUsed = (budget + granted) - budget = granted, i.e. report hints the
+      // player never got to use on this attempt. Reset the fresh attempt to a
+      // clean slate: no granted hints, none counted.
+      _hintsGranted = 0;
       _mistakeCount = 0;
       _completed = false;
       _failed = false;
@@ -1326,6 +1395,7 @@ class _GameScreenState extends State<GameScreen>
           mistakeLimit: _mistakeLimit,
           hintCount: _hintsRemaining,
           hintBudget: _hintBudget,
+          hintsGranted: _hintsGranted,
           gameStarted: _gameStarted,
           targetDifficulty: widget.targetDifficulty.name,
           gradedDifficulty: _difficulty.name,
@@ -1666,7 +1736,44 @@ class _GameScreenState extends State<GameScreen>
                               ),
                             ),
                             const SizedBox(width: 6),
-                            const Expanded(child: SizedBox()),
+                            // The watch-ad-for-a-hint offer, in the slot that
+                            // was sitting empty — same move Erase made into the
+                            // empty left slot above, no layout surgery.
+                            //
+                            // A SEPARATE control, deliberately not a mode of the
+                            // Hint button: _ControlButton derives enabled purely
+                            // from onTap != null, so making Hint swap identity
+                            // at 0 would render it ENABLED while still labelled
+                            // "Hint" and then play an ad — a tap-trap. Two
+                            // controls that do two things read as two things.
+                            //
+                            // ALWAYS present, never gated on _hintsRemaining:
+                            // the offer is the player's to take whenever they
+                            // want it, and a "4/3" strip after a grant is an
+                            // honest count, not a bug (hintsUsed accounts for it
+                            // via _hintsGranted).
+                            //
+                            // Greys out when no ad is banked, rather than
+                            // no-op'ing on tap: this is OPT-IN, so a player who
+                            // asks and gets silence is worse off than one who
+                            // saw it was unavailable. Disabled is not an error
+                            // message — "proceed normally with no error shown"
+                            // is satisfied.
+                            Expanded(
+                              child: Center(
+                                child: _ControlButton(
+                                  icon: Icons.ondemand_video_outlined,
+                                  label: '+1 Hint',
+                                  onTap:
+                                      (_paused ||
+                                          _failed ||
+                                          _completed ||
+                                          !ads.rewardedReady)
+                                      ? null
+                                      : _onWatchAdForHint,
+                                ),
+                              ),
+                            ),
                           ],
                         );
                         final controls = Column(

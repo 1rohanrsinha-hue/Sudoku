@@ -42,6 +42,31 @@ abstract class AdService {
   // caller carries on. The caller must already have navigated — this is fired
   // unawaited, so it can never delay anything.
   Future<bool> showInterstitialIfReady();
+
+  // ── Rewarded ────────────────────────────────────────────────────────────────
+  //
+  // ⚠️ THE REWARDED PATH DELIBERATELY IGNORES adsRemoved — all three members
+  // below, and the button that drives them. This is the ONE place adsRemoved
+  // behaves differently across formats, and the omission is the FEATURE, not a
+  // missing check. CLAUDE.md: "One-time IAP permanently disabling all banner +
+  // interstitial ads. Rewarded ads REMAIN (opt-in)." A player who paid to remove
+  // ads may still CHOOSE to watch one for a hint; suppressing the offer would
+  // take away something they are entitled to. Do NOT "fix" this by pattern-
+  // matching the adsRemoved guards in loadBanner/preloadInterstitial.
+
+  // Banks ONE rewarded ad. Fire-and-forget, never throws.
+  Future<void> preloadRewarded();
+
+  // Whether a rewarded ad is banked RIGHT NOW. Read by the UI to decide whether
+  // to offer the reward at all — unlike an imposed ad, a player who taps an
+  // opt-in offer and gets silence is worse off than one who never saw it, so the
+  // offer greys out instead of no-op'ing.
+  bool get rewardedReady;
+
+  // Shows the banked rewarded ad. onEarned fires ONLY if the player actually
+  // earns the reward — never on show, never on dismiss (see the impl). Returns
+  // true iff an ad was handed to the SDK; the reward is NOT implied by true.
+  Future<bool> showRewardedIfReady({required void Function() onEarned});
 }
 
 // The Remove-Ads IAP seam (WS4 — deferred until the store consoles exist, see
@@ -72,6 +97,18 @@ class FakeAdService implements AdService {
 
   @override
   Future<bool> showInterstitialIfReady() async => false;
+
+  @override
+  Future<void> preloadRewarded() async {}
+
+  // Never ready, so the offer stays greyed out under `flutter test` and before
+  // main() wires the real service in. onEarned can therefore never fire here.
+  @override
+  bool get rewardedReady => false;
+
+  @override
+  Future<bool> showRewardedIfReady({required void Function() onEarned}) async =>
+      false;
 }
 
 class GoogleAdService implements AdService {
@@ -222,6 +259,90 @@ class GoogleAdService implements AdService {
     // version is safe: the caller stamps the frequency cap for an ad that may
     // not have displayed, i.e. the player sees FEWER ads. Every uncertainty in
     // this cap is steered the same way.
+    return true;
+  }
+
+  // ── Rewarded ────────────────────────────────────────────────────────────────
+  //
+  // ⚠️ NOTE THE ABSENCE OF adsRemoved BELOW — in all three members. It is
+  // deliberate and load-bearing; see the interface. Remove-Ads kills banner and
+  // interstitial; rewarded REMAINS opt-in for paying players.
+
+  RewardedAd? _rewarded;
+
+  @override
+  bool get rewardedReady => _rewarded != null;
+
+  @override
+  Future<void> preloadRewarded() async {
+    if (_rewarded != null) return; // already banked; don't stack requests
+    try {
+      await initialize();
+    } catch (e, st) {
+      debugPrint('MobileAds init failed (non-fatal, no rewarded): $e\n$st');
+      return;
+    }
+    // Same Completer bridge as the other formats: load() is STATIC and resolves
+    // on dispatch, the outcome lands on the callback. onAdLoaded is typed to
+    // RewardedAd (no cast); onAdFailedToLoad is FullScreenAdLoadErrorCallback —
+    // ONE arg, like the interstitial's and unlike the banner's two-arg form.
+    final completer = Completer<RewardedAd?>();
+    try {
+      await RewardedAd.load(
+        adUnitId: rewardedAdUnitId,
+        // Same consent read as every other format — one consent path, no
+        // special rule for rewarded.
+        request: AdRequest(nonPersonalizedAds: !adPersonalizationAllowed),
+        rewardedAdLoadCallback: RewardedAdLoadCallback(
+          onAdLoaded: (ad) {
+            if (!completer.isCompleted) completer.complete(ad);
+          },
+          onAdFailedToLoad: (error) {
+            debugPrint('Rewarded failed to load (non-fatal): $error');
+            if (!completer.isCompleted) completer.complete(null);
+          },
+        ),
+      );
+    } catch (e, st) {
+      debugPrint('Rewarded load threw (non-fatal): $e\n$st');
+      return;
+    }
+    _rewarded = await completer.future;
+  }
+
+  @override
+  Future<bool> showRewardedIfReady({required void Function() onEarned}) async {
+    final ad = _rewarded;
+    if (ad == null) return false;
+    // One-shot, same as the interstitial: null before showing so two taps can't
+    // show (or reward from) the same ad twice.
+    _rewarded = null;
+    // Mandatory dispose contract, identical to the interstitial's — nothing else
+    // owns a rewarded ad. Set BEFORE show().
+    ad.fullScreenContentCallback = FullScreenContentCallback<RewardedAd>(
+      onAdDismissedFullScreenContent: (ad) => ad.dispose(),
+      onAdFailedToShowFullScreenContent: (ad, error) {
+        debugPrint('Rewarded failed to show (non-fatal): $error');
+        ad.dispose();
+      },
+    );
+    try {
+      // ⚠️ THE GRANT LIVES HERE AND NOWHERE ELSE. onUserEarnedReward is a
+      // SEPARATE native event from onAdDismissedFullScreenContent (different
+      // dispatchers, different fields — verified in the plugin's
+      // ad_instance_manager). So a player who opens the ad and bails early fires
+      // DISMISS and never REWARD, and gets nothing — automatically, by the API's
+      // own shape rather than by a guard we wrote. Do NOT move onEarned into the
+      // dismiss callback or call it beside show(): either would hand out the
+      // reward for closing the ad, which is the whole thing this separation
+      // prevents. The RewardItem's amount/type are ignored on purpose — our
+      // reward is fixed at +1 hint, decided by the app, not by the ad unit.
+      await ad.show(onUserEarnedReward: (ad, reward) => onEarned());
+    } catch (e, st) {
+      debugPrint('Rewarded show threw (non-fatal): $e\n$st');
+      ad.dispose();
+      return false;
+    }
     return true;
   }
 }

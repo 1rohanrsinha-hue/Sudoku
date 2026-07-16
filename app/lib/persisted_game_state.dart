@@ -59,13 +59,19 @@ int _clampBudgetField(dynamic raw) {
 }
 
 class PersistedGameState {
+  // v5 (from v4): added hintsGranted — the count of hints earned from rewarded
+  // ads this game. It must persist for the same reason hintCount does: a hint
+  // granted before backgrounding still has to count at completion, and
+  // _checkWin derives hintsUsed as (hintBudget + hintsGranted) - hintsRemaining.
+  // Without it, a resumed game would report a WRONG hintsUsed to analytics — a
+  // negative number once hintsRemaining exceeds hintBudget.
   // v4 (from v3): dropped the dead hintUsed flag, renamed the persisted key
   // 'hints' -> 'hintsRemaining' (Dart field hintCount unchanged), and added
   // isReplay (so a resumed replay stays ineligible for a best time).
   // v3 (from v2): added hintBudget + mistakeLimit (the game's configured
-  // budgets, so a resumed game keeps the budget it STARTED with). Pre-v4 saves
+  // budgets, so a resumed game keeps the budget it STARTED with). Pre-v5 saves
   // are discarded, not migrated — see fromJson's version gate.
-  static const _schemaVersion = 4;
+  static const _schemaVersion = 5;
 
   final int gridSize;
   final List<int> board;              // flat row-major, 0 = empty
@@ -77,8 +83,19 @@ class PersistedGameState {
   final int elapsedMs;
   final int mistakeCount;
   final int mistakeLimit;             // the game's configured mistake limit (v3)
-  final int hintCount;                // hints REMAINING (JSON key 'hintsRemaining' as of v4; Dart field name kept)
+  // hints REMAINING (JSON key 'hintsRemaining' as of v4; Dart field name kept).
+  //
+  // ⚠️ DELIBERATELY UNCLAMPED on read, unlike mistakeLimit/hintBudget. A
+  // rewarded ad grants +1 (ads batch 3), so this can legitimately EXCEED
+  // hintBudget — 4 against a budget of 3 is a correct state, not corruption.
+  // Clamping it would silently eat a granted hint on resume.
+  final int hintCount;
   final int hintBudget;               // the game's configured starting hint budget (v3)
+  // Hints earned from rewarded ads this game (v5). Counts UP from 0, and is
+  // never spent — hintCount is what a hint spends. This exists so hintsUsed can
+  // be derived accurately: (hintBudget + hintsGranted) - hintCount. Also
+  // unclamped: there is no ceiling on how many ads a player may choose to watch.
+  final int hintsGranted;
   final bool gameStarted;
   final String targetDifficulty;      // Difficulty.name; required for 6×6 label
   final String gradedDifficulty;      // _difficulty.name at save time; drives label + stats key on restore
@@ -98,6 +115,7 @@ class PersistedGameState {
     required this.mistakeLimit,
     required this.hintCount,
     required this.hintBudget,
+    required this.hintsGranted,
     required this.gameStarted,
     required this.targetDifficulty,
     required this.gradedDifficulty,
@@ -119,6 +137,7 @@ class PersistedGameState {
         'mistakeLimit': mistakeLimit,
         'hintsRemaining': hintCount,
         'hintBudget': hintBudget,
+        'hintsGranted': hintsGranted,
         'gameStarted': gameStarted,
         'targetDifficulty': targetDifficulty,
         'gradedDifficulty': gradedDifficulty,
@@ -174,6 +193,11 @@ class PersistedGameState {
         mistakeLimit: _clampBudgetField(json['mistakeLimit']),
         hintCount: (json['hintsRemaining'] as num).toInt(),
         hintBudget: _clampBudgetField(json['hintBudget']),
+        // Required in a valid v5 payload — a missing key throws and the whole
+        // save is discarded, same as every other required field here. NOT
+        // defaulted with ?? 0: that would silently under-report hintsUsed on a
+        // malformed blob rather than rejecting it.
+        hintsGranted: (json['hintsGranted'] as num).toInt(),
         gameStarted: json['gameStarted'] as bool,
         targetDifficulty: json['targetDifficulty'] as String,
         gradedDifficulty: json['gradedDifficulty'] as String,

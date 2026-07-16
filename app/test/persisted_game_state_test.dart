@@ -132,8 +132,13 @@ void main() {
       elapsedMs: 73561,
       mistakeCount: 2,
       mistakeLimit: 5,
-      hintCount: 1,
+      // hintCount 6 against hintBudget 4 is DELIBERATELY over-budget: rewarded
+      // ads (+1 hint each) make that a legitimate state as of v5, and the round
+      // trip must preserve it rather than clamp it back to the budget. Distinct
+      // from hintsGranted (2) so a field mix-up can't pass.
+      hintCount: 6,
       hintBudget: 4,
+      hintsGranted: 2,
       gameStarted: true,
       targetDifficulty: 'medium',
       gradedDifficulty: 'easy',   // differs from target to confirm both fields round-trip independently
@@ -154,8 +159,12 @@ void main() {
     expect(decoded.elapsedMs, 73561);
     expect(decoded.mistakeCount, 2);
     expect(decoded.mistakeLimit, 5);
-    expect(decoded.hintCount, 1);
+    // Survives UNCLAMPED at 6 against a budget of 4 — clamping here would eat
+    // hints a player earned from rewarded ads before backgrounding.
+    expect(decoded.hintCount, 6,
+        reason: 'over-budget hintCount must round-trip unclamped (v5)');
     expect(decoded.hintBudget, 4);
+    expect(decoded.hintsGranted, 2);
     expect(decoded.gameStarted, isTrue);
     expect(decoded.targetDifficulty, 'medium');
     expect(decoded.gradedDifficulty, 'easy');
@@ -215,7 +224,7 @@ void main() {
     expect(rn1[4][2], containsAll([1, 3, 7]),
         reason: 'undo[1] notes[4][2]');
 
-    // isReplay defaults to false when the key is absent from a v4 payload.
+    // isReplay defaults to false when the key is absent from a v5 payload.
     final noReplay = Map<String, dynamic>.from(jsonDecode(jsonStr) as Map);
     noReplay.remove('isReplay');
     final dNoReplay = PersistedGameState.fromJson(noReplay);
@@ -290,6 +299,17 @@ void main() {
       reason: 'v:1 (old schema) should return null',
     );
 
+    // v:4 — the IMMEDIATELY-previous schema, hard-discarded rather than
+    // migrated (pre-launch, no saves to lose — same stance as every prior bump).
+    // Worth its own case: v:1/v:99 prove the gate rejects the far past and the
+    // impossible future, but v:4 is the version a real device could actually be
+    // holding across this upgrade, and nothing else here covers it.
+    expect(
+      PersistedGameState.fromJson({'v': 4, 'gridSize': 9}),
+      isNull,
+      reason: 'v:4 (previous schema) should be discarded, not migrated',
+    );
+
     // Schema version absent.
     expect(
       PersistedGameState.fromJson({'gridSize': 9}),
@@ -305,9 +325,15 @@ void main() {
     );
 
     // Missing required key: board absent.
+    //
+    // 'v' bumped 4 -> 5 with the schema: these two cases test the MISSING-KEY
+    // throw, so they must carry the CURRENT version or the version gate rejects
+    // them first and they stop testing what they were written for. (Same reason
+    // the v2 -> v3 bump moved them; the v:1/v:99/v:4/absent-v cases above are
+    // the version-rejection tests and correctly stay pinned.)
     expect(
       PersistedGameState.fromJson({
-        'v': 4,
+        'v': 5,
         'gridSize': 9,
         // board intentionally omitted
         'solution': List<int>.filled(81, 1),
@@ -332,7 +358,7 @@ void main() {
     // the "missing required bool -> null" corruption guard on a bool that remains.
     expect(
       PersistedGameState.fromJson({
-        'v': 4,
+        'v': 5,
         'gridSize': 9,
         'board': List<int>.filled(81, 0),
         'solution': List<int>.filled(81, 1),
@@ -343,6 +369,7 @@ void main() {
         'elapsedMs': 500,
         'mistakes': 0,
         'hintsRemaining': 0,
+        'hintsGranted': 0,
         // gameStarted intentionally omitted
         'targetDifficulty': 'hard',
         'gradedDifficulty': 'hard',
@@ -350,6 +377,33 @@ void main() {
       }),
       isNull,
       reason: 'missing gameStarted key should return null',
+    );
+
+    // Missing required key: hintsGranted absent from an otherwise-valid v5
+    // payload. It is read as a REQUIRED num (not `?? 0`) precisely so a
+    // malformed blob is rejected rather than silently under-reporting hintsUsed
+    // — this case is what holds that decision in place.
+    expect(
+      PersistedGameState.fromJson({
+        'v': 5,
+        'gridSize': 9,
+        'board': List<int>.filled(81, 0),
+        'solution': List<int>.filled(81, 1),
+        'given': List<int>.filled(81, 0),
+        'notes': List.generate(9, (_) => List.generate(9, (_) => <int>[])),
+        'undo': <dynamic>[],
+        'redo': <dynamic>[],
+        'elapsedMs': 500,
+        'mistakes': 0,
+        'hintsRemaining': 0,
+        // hintsGranted intentionally omitted
+        'gameStarted': true,
+        'targetDifficulty': 'hard',
+        'gradedDifficulty': 'hard',
+        'paused': false,
+      }),
+      isNull,
+      reason: 'missing hintsGranted key should return null (v5 required field)',
     );
 
     // PersistedSnapshot: non-map input.
