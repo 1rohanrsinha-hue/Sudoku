@@ -19,6 +19,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:app_tracking_transparency/app_tracking_transparency.dart';
+import 'ads/ad_service.dart';
+import 'ads/banner_ad_slot.dart';
 import 'auth/firebase_options_dev.dart';
 import 'firebase_options.dart';
 import 'auth/auth_gate.dart';
@@ -287,6 +289,28 @@ void main() async {
       });
     }
   }
+
+  // Ads — the single assignment site for the `ads` global, and the SDK's first
+  // and only init call.
+  //
+  // Deliberately OUTSIDE the `if (firebaseReady)` block above. Ads do not need
+  // Firebase, and gating them on it would make adPersonalizationAllowed's
+  // fail-closed default unreachable: Firebase dies -> the whole UMP block is
+  // skipped -> consent never resolves -> the default (false) stands -> ads still
+  // serve, NON-personalized. That is the intended degradation, and it only works
+  // if init runs out here.
+  //
+  // NOT awaited. An unbounded await before runApp is this project's documented
+  // black-screen hazard (see _kConsentTimeout, and the useAuthEmulator hang that
+  // *hangs* rather than throws, so its try/catch never fires). initialize() is
+  // fire-and-forget; GoogleAdService.loadBanner awaits the stored Future itself,
+  // so no ad can be requested before the SDK is up.
+  //
+  // The ccd5c99 ordering rule is untouched by construction: this adds nothing to
+  // the setDefaultEventParameters -> setAnalyticsCollectionEnabled -> global
+  // assign chain, and sits after the whole block that contains it.
+  ads = GoogleAdService();
+  unawaited(ads.initialize());
 
   // MUST be set before any AudioPlayer is created, and is the whole reason the
   // win applause honours the iOS silent switch.
@@ -2583,6 +2607,26 @@ class _SelectionScreenState extends State<SelectionScreen> with RouteAware {
     final snap = _savedGame;
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
+      // The banner lives here, NOT as the last child of the Column below. Play
+      // is that Column's last child, so a banner appended there would be its
+      // immediate neighbour — one thumb-overshoot from the primary button, which
+      // is the accidental-tap trap CLAUDE.md's ad rules forbid. As a
+      // bottomNavigationBar it is laid out BELOW the body, so the body's SafeArea
+      // and its 24px Padding terminate above it and Play keeps its full
+      // breathing room. Structural separation, not a tuned gap.
+      //
+      // SafeArea(top: false): bottomNavigationBar does NOT auto-inset, and
+      // targetSdk 36 means Android 15+ force-enables edge-to-edge — without this
+      // the banner sits under the gesture pill. Only the bottom inset is this
+      // widget's business, hence top: false.
+      //
+      // This is the ONLY banner surface. There is no results SCREEN — completion
+      // is a dialog over GameScreen, i.e. over the board — so the second banner
+      // surface CLAUDE.md's ad rules allow does not exist yet to put one on.
+      bottomNavigationBar: const SafeArea(
+        top: false,
+        child: BannerAdSlot(),
+      ),
       body: AppBackground(
         child: SafeArea(
           child: Padding(

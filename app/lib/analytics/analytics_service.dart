@@ -236,6 +236,11 @@ Future<void> applyConsent({
   required bool attGranted,
 }) async {
   final fa = FirebaseAnalytics.instance;
+  // Hoisted so lever (d) below and adPersonalizationAllowed are fed by ONE
+  // expression and cannot drift apart. Same split-brain discipline as
+  // _clampBudget and the wallpaper default: two consumers of the same rule get
+  // the same value by construction, not by both being edited correctly.
+  final adPersonalization = consentGranted && attGranted;
   // Google Consent Mode signals — lever (d). Always called (granted OR denied):
   // a denied state sends cookieless pings, which is the point. The three
   // Web-only params (functionality/personalization/security storage) are omitted
@@ -245,8 +250,8 @@ Future<void> applyConsent({
   await fa.setConsent(
     analyticsStorageConsentGranted: consentGranted,
     adStorageConsentGranted: consentGranted,
-    adUserDataConsentGranted: consentGranted && attGranted,
-    adPersonalizationSignalsConsentGranted: consentGranted && attGranted,
+    adUserDataConsentGranted: adPersonalization,
+    adPersonalizationSignalsConsentGranted: adPersonalization,
   );
   // Lever (c) — Crashlytics collection. See the POLICY note above.
   await FirebaseCrashlytics.instance.setCrashlyticsCollectionEnabled(
@@ -258,4 +263,27 @@ Future<void> applyConsent({
   analytics = consentGranted
       ? FirebaseAnalyticsService(fa)
       : const NoopAnalyticsService();
+  // The resolved value the ad layer reads (see adPersonalizationAllowed below).
+  // Written LAST, alongside lever (a), so it inherits applyConsent's last-write
+  // property exactly: fail-closed at launch (a throw above leaves the false
+  // default), but STALE on a revoke if a throw lands before this line. That
+  // asymmetry is the batch-3 consent design's, mirrored here deliberately — it
+  // is not an ad-batch decision to make, and diverging from lever (a) would be.
+  _adPersonalizationAllowed = adPersonalization;
 }
+
+// Whether personalized ads may be requested — UMP consent AND (on iOS) ATT,
+// which is the same rule lever (d) applies, from the same expression.
+//
+// Read by the ad layer (ads/ad_service.dart) to set AdRequest.nonPersonalizedAds.
+// Written ONLY by applyConsent, so all three of its call sites (launch, the
+// post-first-frame ATT grant, and the Settings revoke) move this in lockstep
+// with levers (a)-(d) — there is no second source of truth to keep in agreement.
+//
+// Defaults to FALSE, and that default is load-bearing: applyConsent is called
+// only from inside main()'s `if (firebaseReady)` block, so a Firebase init
+// failure means consent never resolves at all. Ads still serve in that case —
+// they do not need Firebase — and this default is what makes them serve
+// NON-personalized rather than optimistically personalized.
+bool _adPersonalizationAllowed = false;
+bool get adPersonalizationAllowed => _adPersonalizationAllowed;
