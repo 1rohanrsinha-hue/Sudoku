@@ -66,7 +66,24 @@ abstract class AdService {
   // Shows the banked rewarded ad. onEarned fires ONLY if the player actually
   // earns the reward — never on show, never on dismiss (see the impl). Returns
   // true iff an ad was handed to the SDK; the reward is NOT implied by true.
-  Future<bool> showRewardedIfReady({required void Function() onEarned});
+  //
+  // onDismissed is the AD-IS-OFF-SCREEN signal, and it exists because the
+  // returned Future CANNOT serve as one: show() resolves on DISPATCH, while the
+  // ad is still up (same dispatch-vs-display property documented on
+  // showInterstitialIfReady). A caller that pauses something around the ad and
+  // un-pauses it after the await would un-pause mid-ad. Its contract:
+  //
+  //   • Fires AT MOST ONCE, and ONLY after a successful dispatch (i.e. only on
+  //     a `true` return). Both terminal paths reach it — the player DISMISSED
+  //     the ad (whether they earned the reward or bailed out early), and the ad
+  //     FAILED TO SHOW. A fail-to-show that stayed silent would strand whatever
+  //     the caller paused, which is worse than the problem onDismissed solves.
+  //   • A `false` return means it will NEVER fire — nothing was ever handed to
+  //     the SDK, so THE CALLER OWNS ITS OWN CLEANUP on that path.
+  Future<bool> showRewardedIfReady({
+    required void Function() onEarned,
+    required void Function() onDismissed,
+  });
 }
 
 // The Remove-Ads IAP seam (WS4 — deferred until the store consoles exist, see
@@ -106,9 +123,13 @@ class FakeAdService implements AdService {
   @override
   bool get rewardedReady => false;
 
+  // Returns false, so per the interface contract NEITHER callback can fire:
+  // no reward, and no dismiss signal the caller would otherwise wait on.
   @override
-  Future<bool> showRewardedIfReady({required void Function() onEarned}) async =>
-      false;
+  Future<bool> showRewardedIfReady({
+    required void Function() onEarned,
+    required void Function() onDismissed,
+  }) async => false;
 }
 
 class GoogleAdService implements AdService {
@@ -311,19 +332,42 @@ class GoogleAdService implements AdService {
   }
 
   @override
-  Future<bool> showRewardedIfReady({required void Function() onEarned}) async {
+  Future<bool> showRewardedIfReady({
+    required void Function() onEarned,
+    required void Function() onDismissed,
+  }) async {
     final ad = _rewarded;
     if (ad == null) return false;
     // One-shot, same as the interstitial: null before showing so two taps can't
     // show (or reward from) the same ad twice.
     _rewarded = null;
+    // The at-most-once guard on onDismissed. The two callbacks below are
+    // mutually exclusive in practice, but the caller un-pauses real state off
+    // this signal, so it is guarded rather than assumed — the same discipline
+    // as the `completer.isCompleted` checks on every load path in this file.
+    var dismissedFired = false;
+    void fireDismissed() {
+      if (dismissedFired) return;
+      dismissedFired = true;
+      onDismissed();
+    }
+
     // Mandatory dispose contract, identical to the interstitial's — nothing else
     // owns a rewarded ad. Set BEFORE show().
+    //
+    // BOTH paths also fire onDismissed: dismissal is the normal end (reward
+    // earned OR bailed out early — see the grant note below), and a
+    // failure-to-show means the ad never appeared, so anything the caller
+    // paused for it must be released just the same.
     ad.fullScreenContentCallback = FullScreenContentCallback<RewardedAd>(
-      onAdDismissedFullScreenContent: (ad) => ad.dispose(),
+      onAdDismissedFullScreenContent: (ad) {
+        ad.dispose();
+        fireDismissed();
+      },
       onAdFailedToShowFullScreenContent: (ad, error) {
         debugPrint('Rewarded failed to show (non-fatal): $error');
         ad.dispose();
+        fireDismissed();
       },
     );
     try {
@@ -341,6 +385,10 @@ class GoogleAdService implements AdService {
     } catch (e, st) {
       debugPrint('Rewarded show threw (non-fatal): $e\n$st');
       ad.dispose();
+      // Deliberately does NOT fire onDismissed: nothing was dispatched, so this
+      // is a `false` return, and `false` means the CALLER cleans up. Firing here
+      // as well would break the "only after a successful dispatch" half of the
+      // contract and hand the caller two release signals for one failure.
       return false;
     }
     return true;

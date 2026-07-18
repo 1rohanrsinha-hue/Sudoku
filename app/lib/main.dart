@@ -467,10 +467,25 @@ class _GameScreenState extends State<GameScreen>
   // count above the budget. Persisted at schema v5 (a hint granted before
   // backgrounding must still count at completion).
   int _hintsGranted = 0;
+  // The per-game ceiling on ad-granted hints. Without it the offer is
+  // UNLIMITED: nothing stops a player watching rewarded ads back-to-back until
+  // the board is effectively solved for them, which makes the hint budget (and
+  // the mistake limit it partners) meaningless. Keyed on _hintsGranted, which is
+  // persisted at schema v5 — so the cap survives a resume and cannot be farmed
+  // by backgrounding. Resets to 0 with _hintsGranted on a fresh game and a
+  // reset, so it is genuinely per-game.
+  static const _kMaxRewardedHintsPerGame = 2;
   Duration _elapsedAtRestore = Duration.zero;
 
   late Stopwatch _stopwatch;
   Timer? _ticker;
+  // True from just before a rewarded ad is handed to the SDK until it is off
+  // screen. Deliberately NOT _paused: that flag drives the anti-cheat overlay
+  // and blocks digit entry, neither of which belongs on a player who chose to
+  // watch an ad — they would come back to a "Tap to resume" wall they never
+  // asked for. This one only freezes the clock, and suppresses the lifecycle
+  // auto-pause (see didChangeAppLifecycleState).
+  bool _rewardedAdShowing = false;
 
   final List<_GameSnapshot> _undoStack = [];
   final List<_GameSnapshot> _redoStack = [];
@@ -546,7 +561,15 @@ class _GameScreenState extends State<GameScreen>
     // setState on completion so the offer button un-greys the moment an ad
     // lands: this resolves AFTER the first build, so without the rebuild the
     // button would sit disabled until some unrelated setState happened to fire.
-    unawaited(_preloadRewarded());
+    //
+    // Capped-out games skip the request entirely — efficiency, not correctness
+    // (the button is greyed by the cap either way). This matters most on the
+    // RESUME path: _restoreFromSnapshot can hydrate _hintsGranted straight to
+    // the cap, so without this gate every resume of a maxed-out game would bank
+    // an ad the player can never watch.
+    if (_hintsGranted < _kMaxRewardedHintsPerGame) {
+      unawaited(_preloadRewarded());
+    }
   }
 
   Future<void> _preloadRewarded() async {
@@ -564,6 +587,11 @@ class _GameScreenState extends State<GameScreen>
   // budget. Increment BOTH or the derivation silently breaks.
   void _onRewardEarned() {
     if (!mounted) return;
+    // Defense in depth against the per-game cap, mirroring _onHint's own
+    // `if (_hintsRemaining <= 0) return;` — that guard is also redundant with a
+    // disabled button, and is there for the same reason: the counter's ceiling
+    // is enforced where the counter is mutated, not only where it is offered.
+    if (_hintsGranted >= _kMaxRewardedHintsPerGame) return;
     setState(() {
       _hintsRemaining++;
       _hintsGranted++;
@@ -572,11 +600,68 @@ class _GameScreenState extends State<GameScreen>
   }
 
   Future<void> _onWatchAdForHint() async {
-    await ads.showRewardedIfReady(onEarned: _onRewardEarned);
+    // Freeze the clock BEFORE the ad goes up. The player is being shown an ad we
+    // offered; charging them elapsed time for taking it would penalise using the
+    // feature, and best times are what that time feeds.
+    //
+    // ⚠️ The un-freeze CANNOT hang off this await. showRewardedIfReady resolves
+    // on DISPATCH — while the ad is still on screen — so resuming after the
+    // await would resume mid-ad and defeat the whole point. It hangs off
+    // onDismissed instead, plus the two backstops noted in
+    // _resumeAfterRewardedAd.
+    _rewardedAdShowing = true;
+    _stopwatch.stop();
+    _ticker?.cancel();
+    _ticker = null;
+
+    final dispatched = await ads.showRewardedIfReady(
+      onEarned: _onRewardEarned,
+      // Fires on dismissal (reward earned OR bailed out early — both end here)
+      // and on failure-to-show. This is the real "ad is off screen" moment.
+      onDismissed: _resumeAfterRewardedAd,
+    );
+    // A false return means nothing was dispatched, so onDismissed will never
+    // fire and cleanup is ours (the interface says so explicitly). Without this
+    // the clock would stay frozen forever on a no-ad-banked or show-threw tap.
+    if (!dispatched) _resumeAfterRewardedAd();
+
     // Re-bank for the next one regardless of whether a reward was earned — the
     // ad is spent either way (one-shot). The setState inside re-greys the button
-    // until a new ad lands, so it always reflects real availability.
-    unawaited(_preloadRewarded());
+    // until a new ad lands, so it always reflects real availability. Skipped
+    // once the cap is reached: the second grant is the last, and banking a third
+    // ad nobody can watch is a request for nothing.
+    if (_hintsGranted < _kMaxRewardedHintsPerGame) {
+      unawaited(_preloadRewarded());
+    }
+  }
+
+  // Releases the ad-only clock freeze. Reachable from THREE places — the
+  // onDismissed callback (primary), the false-return path in
+  // _onWatchAdForHint, and the lifecycle backstop — because a rewarded ad has
+  // more than one way to end and a missed release strands the timer for the
+  // rest of the game, which is worse than the bug this whole path fixes.
+  //
+  // ⚠️ THE CHECK-AND-CLEAR ON THE FIRST TWO LINES IS WHAT MAKES THAT SAFE, and
+  // it must stay first. On Android the ad runs in its own Activity, so
+  // onDismissed and the AppLifecycleState.resumed backstop BOTH fire on a normal
+  // dismissal; clearing the flag before doing anything makes the second call a
+  // guaranteed no-op. Without it the second call would restart an already-
+  // running stopwatch and leak a second ticker.
+  void _resumeAfterRewardedAd() {
+    if (!_rewardedAdShowing) return;
+    _rewardedAdShowing = false;
+    if (!mounted) return;
+    // Anything that legitimately owns the clock while the ad was up wins: a real
+    // pause (lifecycle or the pause button) keeps its stopped stopwatch, and a
+    // terminal state keeps its frozen final time. Restarting here would run the
+    // clock behind the pause overlay, or past the end of a finished game.
+    if (_paused || _completed || _failed) return;
+    _stopwatch.start();
+    _ticker?.cancel();
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      setState(() {});
+    });
+    setState(() {});
   }
 
   // Fire-and-forget interstitial at the completion / abandon breakpoint —
@@ -626,6 +711,23 @@ class _GameScreenState extends State<GameScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // ⚠️ A REWARDED AD IS NOT THE PLAYER LEAVING — and on Android the OS cannot
+    // tell the difference. google_mobile_ads presents a fullscreen ad in its OWN
+    // Activity, so ours goes to `paused` and this observer would fire the full
+    // _onPause: anti-cheat overlay up, "Tap to resume" waiting on the other
+    // side of an ad the player opted into. (iOS presents in-app and may never
+    // leave `resumed`, which is why the two platforms behaved differently here.)
+    // _rewardedAdShowing is the one thing that distinguishes them; the clock is
+    // already frozen by _onWatchAdForHint, so nothing is lost by skipping.
+    if (_rewardedAdShowing) {
+      // The backstop half: on Android `resumed` arrives when the ad Activity
+      // closes, so it doubles as an ad-is-gone signal in case onDismissed never
+      // arrives. Safe to fire alongside onDismissed — _resumeAfterRewardedAd
+      // check-and-clears its flag, so whichever lands second does nothing. On
+      // iOS this simply never fires and onDismissed carries the whole job.
+      if (state == AppLifecycleState.resumed) _resumeAfterRewardedAd();
+      return;
+    }
     if (state == AppLifecycleState.paused && _gameStarted) {
       _onPause();
     } else if (state == AppLifecycleState.inactive && _gameStarted) {
@@ -1747,11 +1849,24 @@ class _GameScreenState extends State<GameScreen>
                             // "Hint" and then play an ad — a tap-trap. Two
                             // controls that do two things read as two things.
                             //
-                            // ALWAYS present, never gated on _hintsRemaining:
-                            // the offer is the player's to take whenever they
-                            // want it, and a "4/3" strip after a grant is an
-                            // honest count, not a bug (hintsUsed accounts for it
-                            // via _hintsGranted).
+                            // ⚠️ THE TWO HINT COUNTERS GATE THIS BUTTON
+                            // DIFFERENTLY, and the asymmetry is the design:
+                            //
+                            //   • _hintsRemaining (the SPEND counter) does NOT
+                            //     gate it. The offer is the player's to take
+                            //     whenever they want it, including at 0 left —
+                            //     that is precisely when they want it — and a
+                            //     "4/3" strip after a grant is an honest count,
+                            //     not a bug (hintsUsed accounts for it via
+                            //     _hintsGranted).
+                            //   • _hintsGranted (the GRANT counter) DOES gate
+                            //     it, at _kMaxRewardedHintsPerGame. Ungated,
+                            //     the offer is unlimited: back-to-back ads
+                            //     until the board is handed over, which empties
+                            //     the hint budget and the mistake limit of
+                            //     meaning. Capping earned-per-game bounds that
+                            //     without ever taking away a hint already
+                            //     granted.
                             //
                             // Greys out when no ad is banked, rather than
                             // no-op'ing on tap: this is OPT-IN, so a player who
@@ -1768,6 +1883,8 @@ class _GameScreenState extends State<GameScreen>
                                       (_paused ||
                                           _failed ||
                                           _completed ||
+                                          _hintsGranted >=
+                                              _kMaxRewardedHintsPerGame ||
                                           !ads.rewardedReady)
                                       ? null
                                       : _onWatchAdForHint,
