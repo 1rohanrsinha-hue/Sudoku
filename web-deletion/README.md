@@ -1,6 +1,7 @@
 # web-deletion
 
-Public, login-free-to-reach account-deletion page for **Splendid Sudoku**.
+Public, login-free-to-reach account-deletion page for **Killer Sudoku and
+Splendid Sudoku**, which share one account: deleting it removes access to both.
 Submission-mandatory for both the Google Play Data Safety form and Apple's
 account-deletion requirement.
 
