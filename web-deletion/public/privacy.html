@@ -3,14 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Privacy Policy — Splendid Sudoku</title>
+<title>Privacy Policy — Killer Sudoku and Splendid Sudoku</title>
 <style>
-  :root { --ink:#1a1a2e; --muted:#5a5a72; --accent:#3b5bdb; --rule:#e4e4ef; --bg:#fff; }
+  :root { --ink:#1a1a2e; --muted:#5a5a72; --accent:#3b5bdb; --rule:#e4e4ef; --bg:#fff; --fence:#f4f5fb; }
   * { box-sizing:border-box; }
   html { -webkit-text-size-adjust:100%; }
   body { margin:0; background:var(--bg); color:var(--ink);
     font:16px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; }
   .wrap { max-width:720px; margin:0 auto; padding:40px 22px 72px; }
+  .brand { text-align:center; font-size:13px; font-weight:800; letter-spacing:3px;
+    color:var(--muted); margin-bottom:26px; }
   header { border-bottom:2px solid var(--rule); padding-bottom:18px; margin-bottom:8px; }
   h1 { font-size:1.6rem; line-height:1.25; margin:0 0 6px; letter-spacing:-0.01em; }
   .updated { color:var(--muted); font-size:0.92rem; margin:0; }
@@ -21,100 +23,225 @@
   li { margin:0 0 10px; }
   a { color:var(--accent); word-break:break-word; }
   strong { font-weight:650; }
+  /* Per-app fence. Used ONLY where the two apps genuinely differ, so that no
+     sentence in the shared body is false for either one. */
+  .fence { background:var(--fence); border:1px solid var(--rule); border-radius:10px;
+    padding:14px 16px 2px; margin:0 0 16px; }
+  .fence .app { display:block; font-size:0.82rem; font-weight:800; letter-spacing:1.2px;
+    text-transform:uppercase; color:var(--muted); margin-bottom:6px; }
+  .applies { font-size:0.95rem; color:var(--muted); margin:0 0 16px;
+    padding:10px 14px; border-left:3px solid var(--rule); }
   .disclaimer { margin-top:40px; padding-top:18px; border-top:1px solid var(--rule);
     color:var(--muted); font-size:0.88rem; font-style:italic; }
   @media (prefers-color-scheme: dark) {
-    :root { --ink:#e8e8f0; --muted:#a0a0b8; --accent:#8aa4ff; --rule:#2a2a3e; --bg:#12121c; }
+    :root { --ink:#e8e8f0; --muted:#a0a0b8; --accent:#8aa4ff; --rule:#2a2a3e; --bg:#12121c; --fence:#191926; }
   }
 </style>
 </head>
 <body>
   <div class="wrap">
+    <!-- Co-branding matches index.html, including the &nbsp; inside each app name:
+         it leaves the "+" as the only break opportunity, so a narrow viewport can
+         never orphan a word out of a product name. -->
+    <div class="brand">KILLER&nbsp;SUDOKU + SPLENDID&nbsp;SUDOKU</div>
+
     <header>
-      <h1>Privacy Policy — Splendid Sudoku</h1>
-      <p class="updated">Last updated: July 16, 2026</p>
+      <h1>Privacy Policy — Killer Sudoku and Splendid Sudoku</h1>
+      <p class="updated">Last updated: August 18, 2026</p>
     </header>
-    <p>This Privacy Policy explains how <strong>The Golden Girl, LLC</strong> ("we," "us," or "our") collects, uses, and shares information when you use the <strong>Splendid Sudoku</strong> mobile application (the "App") on iOS and Android.</p>
-    <p>We have designed the App to be privacy-friendly. We do <strong>not</strong> require you to create an account to play, and we do <strong>not</strong> collect your name, contacts, photos, or precise location. The information we do collect is used to operate the App, show advertising, and improve the game.</p>
-    <p>By using the App, you agree to the practices described in this Privacy Policy.</p>
+
+    <p>This Privacy Policy explains how <strong>The Golden Girl, LLC</strong> ("we," "us," or "our") collects, uses, and shares information when you use <strong>Killer Sudoku</strong> or <strong>Splendid Sudoku</strong> (each, the "App") on iOS and Android.</p>
+
+    <p>This policy covers both Apps. Most of it applies equally to both. Where the two Apps genuinely differ, the difference is stated in a labelled box and applies only to the App named in it.</p>
+
+    <!-- CORRECTED: was "We have designed the App to be privacy-friendly. We do not
+         require you to create an account to play, and we do not collect your name,
+         contacts, photos, or precise location." Both Apps require an account
+         (requireAuth = true; AuthGate is the app's front door) and both collect a
+         first and last name at signup. -->
+    <p><strong>An account is required to play either App.</strong> When you create an account we collect your first name, last name, email address, and region. We do <strong>not</strong> collect your contacts, photos, microphone, camera, or precise location, and we do not ask for any of them.</p>
+
+    <p>Your gameplay itself — saved puzzles, statistics, and settings — is stored <strong>on your device</strong> and is not uploaded to us.</p>
+
+    <p>By using an App, you agree to the practices described in this Privacy Policy.</p>
+
     <h2>1. Information We Collect</h2>
-    <p>We collect limited information, primarily automatically, as described below.</p>
-    <h3>a. Information stored on your device</h3>
-    <p>Your game progress, saved puzzles, statistics (such as best times and success rates), and settings are stored <strong>locally on your device</strong>. This information generally stays on your device and is not transmitted to us, except where required to provide an optional feature you choose to use (for example, cloud sync, if and when offered).</p>
-    <h3>b. Information collected automatically</h3>
-    <p>When you use the App, certain information may be collected automatically by us and by our third-party service providers, including:</p>
+
+    <h3>a. Account information</h3>
+    <!-- CORRECTED: this subsection previously said game data "generally stays on your
+         device ... except where required to provide an optional feature you choose to
+         use (for example, cloud sync, if and when offered)". There is no account-free
+         mode, and cloud sync of gameplay is permanently out of scope in both Apps. -->
+    <p>Creating an account is required to play. At sign-up we collect and store:</p>
     <ul>
-    <li><strong>Device and technical information</strong> — such as device model, operating system version, language, region, and app version.</li>
-    <li><strong>Usage and gameplay analytics</strong> — such as games started and completed, difficulty levels and grid sizes played, completion times, use of hints and undo, daily-challenge engagement, screens viewed, and session length. This helps us tune difficulty, improve features, and plan future updates.</li>
-    <li><strong>Performance and crash data</strong> — diagnostic information that helps us identify and fix bugs and crashes.</li>
-    <li><strong>Advertising information</strong> — information related to the ads shown in the App, including ad interactions and a mobile advertising identifier (such as Apple's IDFA or the Android Advertising ID), used to deliver and measure advertising. On iOS, this tracking occurs only if you grant permission through the App Tracking Transparency prompt.</li>
+      <li>Your <strong>first name</strong> and <strong>last name</strong>;</li>
+      <li>Your <strong>email address</strong>, which is also your sign-in identifier; and</li>
+      <li>Your <strong>region</strong>, as selected by you.</li>
     </ul>
-    <p>We do not knowingly collect sensitive personal information, and the App does not request access to your contacts, camera, microphone, or precise location.</p>
-    <h3>c. Purchases</h3>
-    <p>If you make an in-app purchase (such as <strong>"Remove Ads"</strong>), the transaction is processed by the <strong>Apple App Store</strong> or <strong>Google Play</strong>, not by us. We receive confirmation of the purchase but do <strong>not</strong> receive or store your full payment card details.</p>
+    <p>This information is stored in our Google Firebase project and is the <strong>only information you provide that leaves your device</strong>. Your password is handled by Firebase Authentication and is never stored by us in readable form.</p>
+    <p>The two Apps share a single account system: one account signs you in to both. We also record which App an account was created in, so that we can support it correctly.</p>
+
+    <h3>b. Information stored on your device</h3>
+    <p>Your <strong>game progress, saved puzzle, statistics</strong> (such as games started, games completed, and best times), and <strong>settings</strong> are stored locally on your device. This information is <strong>not</strong> uploaded to us and is not synchronized between devices. There is no cloud sync of gameplay in either App.</p>
+
+    <h3>c. Analytics and crash reporting</h3>
+    <p>Where you have consented (see the boxes below), we and our providers may collect:</p>
+    <ul>
+      <!-- CORRECTED: the previous list named "use of hints and undo, daily-challenge
+           engagement, screens viewed, and session length". Neither App logs an undo
+           event or daily-challenge engagement; those are removed. Screen views are
+           logged by Splendid Sudoku only and are fenced below. -->
+      <li><strong>Gameplay analytics</strong> — when a game is started, completed, or lost, and when a hint is used, together with the difficulty level, grid size, elapsed completion time, and number of hints used.</li>
+      <li><strong>Device and technical information</strong> — such as device model, operating system version, language, region, and app version.</li>
+      <li><strong>Performance and crash data</strong> — diagnostic information that helps us identify and fix bugs and crashes.</li>
+    </ul>
+
+    <div class="fence">
+      <span class="app">Splendid Sudoku only</span>
+      <p>Splendid Sudoku also records <strong>screen views</strong> (which screen of the App you are looking at). Killer Sudoku does not record screen views.</p>
+    </div>
+
+    <p>We do not knowingly collect sensitive personal information.</p>
+
+    <h3>d. Advertising information</h3>
+    <p>Advertising data is collected only in an App that serves ads. See <strong>section 3</strong>, which states which Apps that currently is.</p>
+
+    <!-- CORRECTED: section 1c of the previous version described an in-app "Remove Ads"
+         purchase processed by the App Store or Google Play. No such purchase exists in
+         either App: the Remove Ads and Restore Purchases entries are placeholders that
+         open a "coming in a future update" message, and no purchase is or can be made.
+         The purchase subsection has been removed rather than reworded. -->
+    <h3>e. Purchases</h3>
+    <p><strong>Neither App currently offers any in-app purchase.</strong> We do not collect or store payment information. If in-app purchases are introduced in a future update, they will be processed by the Apple App Store or Google Play, and this policy will be updated before that happens.</p>
+
     <h2>2. How We Use Information</h2>
     <p>We use the information described above to:</p>
     <ul>
-    <li>Provide, operate, and maintain the App and its features;</li>
-    <li>Save and restore your game progress, statistics, and settings;</li>
-    <li>Display and measure advertising, including, where permitted, personalized advertising;</li>
-    <li>Understand how the App is used so we can fix problems and improve and develop new features in future releases;</li>
-    <li>Process and validate in-app purchases (such as removing ads);</li>
-    <li>Maintain the security and integrity of the App and prevent fraud or abuse; and</li>
-    <li>Comply with legal obligations.</li>
+      <li>Create and maintain your account and sign you in;</li>
+      <li>Provide, operate, and maintain the Apps and their features;</li>
+      <li>Understand how the Apps are used, where you have consented, so we can fix problems and improve the games;</li>
+      <li>Display and measure advertising, in an App that serves ads and subject to your consent;</li>
+      <li>Maintain the security and integrity of the Apps and prevent fraud or abuse; and</li>
+      <li>Comply with legal obligations.</li>
     </ul>
+
     <h2>3. Advertising</h2>
-    <p>The App is supported by advertising provided through <strong>Google AdMob</strong> (and, in the future, possibly additional advertising networks through ad mediation).</p>
+
+    <p class="applies"><strong>Applies to:</strong> Splendid Sudoku. <strong>Killer Sudoku does not currently serve advertising</strong> and contains no advertising software. If that changes, this section will be updated to name it before any ads are shown.</p>
+
+    <p>In an App that serves advertising, ads are provided through <strong>Google AdMob</strong> and may appear as banners, as full-screen interstitials at natural breaks, or as optional rewarded ads that you choose to watch in exchange for a benefit such as extra hints.</p>
+
+    <p>Advertising uses a <strong>mobile advertising identifier</strong> — a resettable, device-level identifier (Apple's IDFA on iOS, the Android Advertising ID on Android) that is not your name or email. Ads may be:</p>
     <ul>
-    <li>Ads may be <strong>personalized</strong> (based on advertising identifiers and inferred interests) or <strong>non-personalized</strong>, depending on your consent and device settings.</li>
-    <li>On <strong>iOS</strong>, personalized advertising that relies on cross-app tracking requires your permission via the <strong>App Tracking Transparency</strong> prompt. If you decline, you will still see ads, but they will be non-personalized.</li>
-    <li>In regions such as the European Economic Area, the UK, and Switzerland, we present a <strong>consent request</strong> before any personalized advertising or related data collection occurs.</li>
-    <li>You can purchase <strong>"Remove Ads"</strong> to disable banner and interstitial ads. (Optional rewarded ads, which you choose to watch in exchange for a benefit such as extra hints, remain available.)</li>
+      <li><strong>Personalized</strong> — selected using that identifier and inferred interests; or</li>
+      <li><strong>Non-personalized</strong> — selected without it, based only on general context.</li>
     </ul>
-    <p>You can learn about and control Google's use of advertising data here: <strong><a href="https://policies.google.com/technologies/ads">https://policies.google.com/technologies/ads</a></strong>.</p>
-    <h2>4. Third-Party Services</h2>
+    <p>Which of the two you receive depends on your consent and your device settings. You will see ads either way.</p>
+
+    <p>Two separate permissions govern this:</p>
+    <ul>
+      <li><strong>Consent (EEA, UK, Switzerland and similar)</strong> — where required by law, a consent request is presented through <strong>Google's User Messaging Platform (UMP)</strong> before any personalized advertising or related data collection occurs. You can review or withdraw that consent from within the App wherever the prompt is required.</li>
+      <li><strong>App Tracking Transparency (iOS)</strong> — on iOS, use of the advertising identifier for cross-app tracking additionally requires your permission through Apple's App Tracking Transparency prompt. If you decline, ads are non-personalized.</li>
+    </ul>
+
+    <!-- CORRECTED: the previous version's Remove Ads bullet ("You can purchase Remove
+         Ads to disable banner and interstitial ads") described a purchase that does not
+         exist in either App. Removed; see section 1e. -->
+
+    <p>You can learn about and control Google's use of advertising data here: <a href="https://policies.google.com/technologies/ads">https://policies.google.com/technologies/ads</a>.</p>
+
+    <h2>4. Analytics, Crash Reporting, and Your Consent</h2>
+
+    <p>Analytics and crash reporting are provided by <strong>Google Firebase Analytics</strong> and <strong>Google Firebase Crashlytics</strong>. <strong>In neither App is this data collected without consent.</strong> The two Apps obtain that consent differently, so each is described separately below.</p>
+
+    <div class="fence">
+      <span class="app">Killer Sudoku</span>
+      <p>Analytics and crash reporting are <strong>off by default</strong>. Nothing is collected unless you turn on <strong>“Share usage data”</strong> under <strong>Settings → Privacy</strong>. That control is always available, and turning it off again stops collection.</p>
+    </div>
+
+    <div class="fence">
+      <span class="app">Splendid Sudoku</span>
+      <p>Analytics and crash reporting are governed by the <strong>consent prompt shown where required by law</strong>, and collection does not occur without consent. Where that prompt is required, you can review or withdraw your consent at any time from <strong>Settings → Privacy → Manage consent</strong>.</p>
+    </div>
+
+    <p>Analytics and crash data that has already been sent is held by Google under <strong>Google's own retention policies</strong>. Withdrawing consent stops further collection; it does not retroactively delete data already collected.</p>
+
+    <h2>5. Third-Party Services</h2>
     <p>We use the following third-party services, each of which may process information as described in their own privacy policies:</p>
     <ul>
-    <li><strong>Google AdMob</strong> (advertising) — <a href="https://policies.google.com/privacy">https://policies.google.com/privacy</a></li>
-    <li><strong>Google Firebase Analytics</strong> (usage analytics) — <a href="https://policies.google.com/privacy">https://policies.google.com/privacy</a></li>
-    <li><strong>Google Firebase Crashlytics</strong> (crash and performance reporting) — <a href="https://policies.google.com/privacy">https://policies.google.com/privacy</a></li>
-    <li><strong>Apple App Store / Google Play</strong> (app distribution and purchase processing) — <a href="https://www.apple.com/legal/privacy/">https://www.apple.com/legal/privacy/</a> and <a href="https://policies.google.com/privacy">https://policies.google.com/privacy</a></li>
+      <li><strong>Google Firebase Authentication and Cloud Firestore</strong> (accounts and profile storage) — <a href="https://policies.google.com/privacy">https://policies.google.com/privacy</a></li>
+      <li><strong>Google Firebase Analytics</strong> (usage analytics, subject to consent) — <a href="https://policies.google.com/privacy">https://policies.google.com/privacy</a></li>
+      <li><strong>Google Firebase Crashlytics</strong> (crash and performance reporting, subject to consent) — <a href="https://policies.google.com/privacy">https://policies.google.com/privacy</a></li>
+      <li><strong>Google AdMob</strong> (advertising — Splendid Sudoku only; see section 3) — <a href="https://policies.google.com/privacy">https://policies.google.com/privacy</a></li>
+      <li><strong>Apple App Store / Google Play</strong> (app distribution) — <a href="https://www.apple.com/legal/privacy/">https://www.apple.com/legal/privacy/</a> and <a href="https://policies.google.com/privacy">https://policies.google.com/privacy</a></li>
     </ul>
-    <p>These providers act as our service providers and/or independent controllers depending on the data and jurisdiction. We do not sell your personal information for money.</p>
-    <h2>5. How Information Is Shared</h2>
+    <p>These providers act as our service providers and/or independent controllers depending on the data and jurisdiction. <strong>We do not sell your personal information.</strong></p>
+
+    <h2>6. How Information Is Shared</h2>
     <p>We do not sell your personal information. We share information only:</p>
     <ul>
-    <li>With the <strong>third-party service providers</strong> listed above, to provide analytics, advertising, crash reporting, and app distribution;</li>
-    <li>To <strong>comply with the law</strong>, a legal process, or an enforceable governmental request;</li>
-    <li>To <strong>protect the rights, property, or safety</strong> of our users, the public, or us; and</li>
-    <li>In connection with a <strong>business transfer</strong> (such as a merger or acquisition), subject to this Privacy Policy.</li>
+      <li>With the <strong>third-party service providers</strong> listed above;</li>
+      <li>To <strong>comply with the law</strong>, a legal process, or an enforceable governmental request;</li>
+      <li>To <strong>protect the rights, property, or safety</strong> of our users, the public, or us; and</li>
+      <li>In connection with a <strong>business transfer</strong> (such as a merger or acquisition), subject to this Privacy Policy.</li>
     </ul>
-    <h2>6. Your Choices and Rights</h2>
-    <p>Depending on where you live, you may have some or all of the following choices and rights:</p>
+
+    <h2>7. Your Choices and Rights</h2>
+
+    <h3>a. Deleting your account</h3>
+    <!-- CORRECTED: section 6 of the previous version said "Because we do not maintain
+         user accounts, most data is either stored locally on your device ... or held in
+         pseudonymous form by our analytics and advertising providers." We do maintain
+         user accounts, and there are two working deletion mechanisms; both are
+         described here instead. -->
+    <p>We maintain user accounts, and you can delete yours at any time by either method:</p>
     <ul>
-    <li><strong>Advertising identifier controls</strong> — You can reset or limit your advertising identifier in your device settings (iOS: Settings → Privacy &amp; Security → Tracking / Apple Advertising; Android: Settings → Privacy → Ads).</li>
-    <li><strong>App Tracking Transparency (iOS)</strong> — You can change tracking permission at any time in your device settings.</li>
-    <li><strong>Consent (EEA/UK/Switzerland)</strong> — Where applicable, you can review or withdraw consent for personalized ads and analytics.</li>
-    <li><strong>Access, correction, and deletion</strong> — You may request access to, correction of, or deletion of personal information we hold about you, subject to legal limits. Because we do not maintain user accounts, most data is either stored locally on your device (which you can clear by deleting the App or resetting it in-app) or held in pseudonymous form by our analytics and advertising providers.</li>
-    <li><strong>"Do Not Sell or Share" (California and similar U.S. state laws)</strong> — You may have the right to opt out of certain sharing of personal information for cross-context behavioral advertising. You can exercise this through the consent controls in the App and your device's advertising settings.</li>
-    <li><strong>GDPR rights (EEA/UK)</strong> — You may have rights to access, rectify, erase, restrict, or object to processing, and to data portability.</li>
+      <li><strong>In the App</strong> — <strong>Settings → Delete Account</strong>. You will be asked to type <strong>DELETE</strong> to confirm and then to re-enter your password. We then delete your stored profile and your sign-in account, and clear that account's statistics and saved game from the device.</li>
+      <li><strong>On the web</strong> — use the self-service page at <a href="./index.html">the account deletion page</a>, which signs you in and performs the same deletion.</li>
     </ul>
-    <p>To make a request, contact us at <strong><a href="mailto:amit.saxena@sarusinc.com">amit.saxena@sarusinc.com</a></strong>. We may need to verify your request before acting on it.</p>
-    <h2>7. Data Retention</h2>
-    <p>We retain analytics, crash, and advertising data only for as long as necessary for the purposes described in this Privacy Policy, after which it is deleted or anonymized. Our analytics and advertising providers retain data according to their own retention policies. Game data stored locally on your device remains until you delete it or uninstall the App.</p>
-    <h2>8. Children's Privacy</h2>
-    <p>The App is intended for a <strong>general audience and is not directed to children under the age of 13</strong> (or the equivalent minimum age in your jurisdiction). We do not knowingly collect personal information from children. If you believe a child has provided us with personal information, please contact us at <strong><a href="mailto:amit.saxena@sarusinc.com">amit.saxena@sarusinc.com</a></strong> and we will take appropriate steps to delete it.</p>
-    <p><strong>Note for the developer/publisher:</strong> If the App is instead intended to appeal to or be marketed to children, this section — and the App's advertising and data-collection configuration — must be revised to comply with <strong>COPPA</strong>, <strong>Google Play Families Policy</strong>, and <strong>Apple's Kids Category</strong> requirements. This is a material decision that affects both the policy and the technical ad setup.</p>
-    <h2>9. Data Security</h2>
-    <p>We use reasonable technical and organizational measures to protect information, including encrypting data in transit using HTTPS. However, no method of transmission or storage is completely secure, and we cannot guarantee absolute security.</p>
-    <h2>10. International Data Transfers</h2>
+    <p><strong>One account covers both Apps</strong>, so deleting it removes your access to Killer Sudoku and Splendid Sudoku together.</p>
+    <p>What deletion does and does not cover, stated plainly:</p>
+    <ul>
+      <li>It <strong>does</strong> delete your account and the profile we store (first name, last name, email, region).</li>
+      <li>It <strong>does not</strong> remove app data that never left your device and is not tied to your account, such as your app settings. In Killer Sudoku, the record of which puzzles this device has already shown you is also device-local and is not removed by deletion. You can remove this data by deleting the App from the device.</li>
+      <li>It <strong>does not</strong> retroactively delete analytics or crash data already sent to Google, which is held under Google's retention policies.</li>
+    </ul>
+
+    <h3>b. Other choices and rights</h3>
+    <p>Depending on where you live, you may have some or all of the following:</p>
+    <ul>
+      <li><strong>Analytics and crash reporting</strong> — see section 4 for the control that applies to your App.</li>
+      <li><strong>Advertising identifier controls</strong> — you can reset or limit your advertising identifier in your device settings (iOS: Settings → Privacy &amp; Security → Tracking / Apple Advertising; Android: Settings → Privacy → Ads).</li>
+      <li><strong>App Tracking Transparency (iOS)</strong> — you can change tracking permission at any time in your device settings.</li>
+      <li><strong>Access and correction</strong> — you may request access to, or correction of, the personal information we hold about you, subject to legal limits.</li>
+      <li><strong>"Do Not Sell or Share" (California and similar U.S. state laws)</strong> — you may have the right to opt out of certain sharing of personal information for cross-context behavioral advertising. You can exercise this through the consent and advertising controls described above and in your device settings.</li>
+      <li><strong>GDPR rights (EEA/UK)</strong> — you may have rights to access, rectify, erase, restrict, or object to processing, and to data portability.</li>
+    </ul>
+    <p>To make a request, contact us at <a href="mailto:amit.saxena@sarusinc.com">amit.saxena@sarusinc.com</a>. We may need to verify your request before acting on it.</p>
+
+    <h2>8. Data Retention</h2>
+    <p>We retain your account and profile information for as long as your account exists. When you delete your account, that information is deleted as described in section 7a. Analytics, crash, and advertising data are retained by our providers according to their own retention policies. Game data stored locally on your device remains until you delete it or uninstall the App.</p>
+
+    <h2>9. Children's Privacy</h2>
+    <p>The Apps are intended for a <strong>general audience and are not directed to children under the age of 13</strong> (or the equivalent minimum age in your jurisdiction). We do not knowingly collect personal information from children. If you believe a child has provided us with personal information, please contact us at <a href="mailto:amit.saxena@sarusinc.com">amit.saxena@sarusinc.com</a> and we will take appropriate steps to delete it.</p>
+    <p><strong>Note for the developer/publisher:</strong> If an App is instead intended to appeal to or be marketed to children, this section — and that App's advertising and data-collection configuration — must be revised to comply with <strong>COPPA</strong>, <strong>Google Play Families Policy</strong>, and <strong>Apple's Kids Category</strong> requirements. This is a material decision that affects both the policy and the technical setup.</p>
+
+    <h2>10. Data Security</h2>
+    <p>We use reasonable technical and organizational measures to protect information, including encrypting data in transit using HTTPS. Access to your stored profile is restricted to your own signed-in account. However, no method of transmission or storage is completely secure, and we cannot guarantee absolute security.</p>
+
+    <h2>11. International Data Transfers</h2>
     <p>We and our service providers may process information in countries other than the one in which you live, including the United States. Where required, we rely on appropriate safeguards for such transfers.</p>
-    <h2>11. Changes to This Privacy Policy</h2>
-    <p>We may update this Privacy Policy from time to time. When we do, we will revise the "Last updated" date above and, where appropriate, provide additional notice within the App. Your continued use of the App after changes take effect constitutes acceptance of the updated policy.</p>
-    <h2>12. Contact Us</h2>
+
+    <h2>12. Changes to This Privacy Policy</h2>
+    <p>We may update this Privacy Policy from time to time. When we do, we will revise the "Last updated" date above and, where appropriate, provide additional notice within the Apps. Your continued use of an App after changes take effect constitutes acceptance of the updated policy.</p>
+
+    <h2>13. Contact Us</h2>
     <p>If you have questions about this Privacy Policy or our data practices, contact us at:</p>
-    <p><strong>The Golden Girl, LLC</strong> 570 Gramercy Drive NE, Marietta, GA 30068, USA Email: <strong><a href="mailto:amit.saxena@sarusinc.com">amit.saxena@sarusinc.com</a></strong></p>
-    <p class="disclaimer">This document is a template provided for convenience and does not constitute legal advice. Privacy and app-store requirements vary by jurisdiction and change over time. Before publishing, have this policy reviewed by a qualified attorney and confirm it accurately reflects the data your final App and its integrated SDKs actually collect, and that it is consistent with your Apple App Privacy label and Google Play Data safety form.</p>
+    <p><strong>The Golden Girl, LLC</strong><br>
+    570 Gramercy Drive NE, Marietta, GA 30068, USA<br>
+    Email: <a href="mailto:amit.saxena@sarusinc.com">amit.saxena@sarusinc.com</a></p>
+
+    <p class="disclaimer">This document is a template provided for convenience and does not constitute legal advice. Privacy and app-store requirements vary by jurisdiction and change over time. Before publishing, have this policy reviewed by a qualified attorney and confirm it accurately reflects the data each App and its integrated SDKs actually collect, and that it is consistent with your Apple App Privacy label and Google Play Data safety form.</p>
   </div>
 </body>
 </html>
