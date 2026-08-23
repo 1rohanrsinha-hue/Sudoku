@@ -102,6 +102,35 @@ dependencies:
   # user-facing copy, so it lands with the batch that actually calls ATT — not
   # speculatively here.
   app_tracking_transparency: ^2.0.7
+  # ── IN-APP PURCHASE (Remove-Ads IAP, commit 1 of 4) ─────────────────────────
+  #
+  # ⛔ FIVE PACKAGES, NOT ONE — the same federated shape google_mobile_ads and
+  # audioplayers carry. Expect `in_app_purchase 3.3.0` plus
+  # `in_app_purchase_android 0.5.0`, `in_app_purchase_storekit 0.4.11+1`,
+  # `in_app_purchase_platform_interface 1.4.1`, and the transitive pure-Dart
+  # `json_annotation 4.12.0`. Nothing else should move: firebase_*,
+  # google_mobile_ads, app_tracking_transparency and shared_preferences are all
+  # expected to stay exactly where they are. ⚠️ That is a PREDICTION carried
+  # over from the Killer port and it is gated on READING pubspec.lock after the
+  # resolve — if any other version moved, that is its own decision, not a rider.
+  #
+  # ⛔ THIS ONE MOVES `Podfile.lock` AND FORCES AN iOS BUILD THIS COMMIT.
+  # `in_app_purchase_storekit` carries native StoreKit code, so the iOS pods
+  # change the moment this lands. This is the exact case CLAUDE.md's pubspec
+  # rule was written for, and the OPPOSITE of flutter_launcher_icons (pure
+  # Dart, no pod, Podfile.lock verified unmoved). The commit is not clean until
+  # an iOS build has run and the resulting Podfile.lock ships WITH it.
+  #
+  # ⚠️ `flutter test` IS THE GATE, NOT `flutter analyze`. The smoke test is the
+  # only test that imports main.dart, so it is the only thing that LINKS these
+  # five packages. A missing supertype explodes at link time while analyze
+  # stays clean — the firebase_analytics 12.4.4 lesson, same shape.
+  #
+  # ⭐ WIRED TO NOTHING YET AT THIS LINE. Adding the dependency creates no
+  # service and no purchase. `lib/iap/` (commit 2), the persisted entitlement
+  # field (commit 3), and the `adsRemoved` flip + Settings wiring (commit 4)
+  # land separately. The dependency is the first byte, not the feature.
+  in_app_purchase: ^3.3.0
   engine:
     path: ../engine
 
