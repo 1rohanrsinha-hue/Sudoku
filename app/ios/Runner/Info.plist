@@ -29,6 +29,14 @@
 	     Google's public test ID in 547d686 and launch-verified on device. -->
 	<key>GADApplicationIdentifier</key>
 	<string>ca-app-pub-8075481873387173~4371483678</string>
+	<!-- Export compliance. FALSE = this app uses no non-exempt encryption: all
+	     network traffic is HTTPS/TLS via Firebase, AdMob and StoreKit, which is
+	     exempt, and the app implements no cryptography of its own. Without this
+	     key EVERY App Store Connect upload stalls on the interactive
+	     export-compliance question — it is not a rejection, it is a manual
+	     prompt per build, which is worse over a submission cycle. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<!-- Required for ATT: without this key iOS silently skips the prompt AND Apple rejects. String is user-facing (shown in the ATT dialog). -->
