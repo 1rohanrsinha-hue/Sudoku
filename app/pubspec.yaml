@@ -116,6 +116,52 @@ dev_dependencies:
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
 
+  # ⛔ A BUILD-TIME TOOL THAT IS NEVER SHIPPED, and the only dev_dependency here
+  # that writes files into the repo. It regenerates the iOS AppIcon.appiconset
+  # and the Android mipmaps from assets/icon/app_icon.png, and is run BY HAND
+  # (`dart run flutter_launcher_icons`), never as part of a build.
+  #
+  # ⚠️ PURE DART, NO NATIVE CODE — no `flutter: plugin:` block, no ios/ or
+  # android/ directory, so it adds NO POD and app/ios/Podfile.lock must not move
+  # for it. That is a PREDICTION this pubspec change is gated on OBSERVING, per
+  # CLAUDE.md's pubspec rule: run an iOS build and record that Podfile.lock did
+  # not move — do not skip the run because the prediction is confident.
+  flutter_launcher_icons: ^0.14.1
+
+# ── THE APP ICON ───────────────────────────────────────────────────────────
+#
+# The master is committed at assets/icon/app_icon.png (1024x1024, 8-bit RGB, no
+# alpha) so the icon set is reproducible from the repo alone rather than from a
+# file that happened to be in someone's Downloads.
+#
+# ⚠️ IT IS DELIBERATELY *NOT* DECLARED UNDER `flutter: assets:`. This tool reads
+# it from disk at generation time; it is not a runtime asset, and declaring it
+# would bundle 1 MB into every build for a file no code ever loads.
+#
+# ⚠️ `remove_alpha_ios` IS A SAFETY NET, NOT A FIX — the master already carries
+# no alpha channel (verified: `hasAlpha: no`). App Store validation rejects a
+# 1024 marketing icon containing transparency, so the net stays regardless.
+#
+# The adaptive background #082048 is the darkest indigo measured off
+# twilight_hills.jpg (the default wallpaper), so the icon's mask-safe margin
+# matches the app's own night sky rather than an invented colour.
+#
+# ⚠️ adaptive_icon_foreground IS THE FULL-BLEED SQUARE, and that is a REVIEWED
+# DECISION, not an oversight. Android's adaptive mask guarantees only the centre
+# 66% of the canvas, so the crescent moon (upper-left) and the horizon glow
+# (right edge) are trimmed on device. Rohan reviewed the masked output and
+# accepted the trim on 2026-08-23; we ship as configured. Swapping to a padded
+# foreground (grid + moon centred at ~60-66% on transparency) is a one-line
+# change here plus a regenerate, if an on-device preview ever warrants it.
+flutter_launcher_icons:
+  image_path: "assets/icon/app_icon.png"
+  android: true
+  ios: true
+  remove_alpha_ios: true
+  adaptive_icon_background: "#082048"
+  adaptive_icon_foreground: "assets/icon/app_icon.png"
+  min_sdk_android: 24
+
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
 
