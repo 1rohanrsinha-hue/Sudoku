@@ -97,10 +97,19 @@ dependencies:
   # iOS ATT (IDFA permission). Ships its own PrivacyInfo.xcprivacy, which Apple
   # requires of every third-party SDK.
   #
-  # ⚠️ NSUserTrackingUsageDescription is NOT in Info.plist yet. Without it iOS
-  # silently never shows the ATT prompt and Apple rejects the build. It is
-  # user-facing copy, so it lands with the batch that actually calls ATT — not
-  # speculatively here.
+  # ✅ NSUserTrackingUsageDescription IS in Info.plist, added at a075cdd. This
+  # comment said "NOT in Info.plist yet" until 2026-08-23, which had been false
+  # since that commit. Verified before rewriting rather than merely flipped:
+  # `PlistBuddy -c "Print :NSUserTrackingUsageDescription"` reads it back as
+  # "This lets us show you ads that are more relevant to you." Why it matters is
+  # unchanged and is the reason to keep saying it: without the key iOS SILENTLY
+  # never shows the ATT prompt — no error, no crash — and Apple rejects the
+  # build.
+  #
+  # ⚠️ THE KEY BEING PRESENT IS NOT THE PROMPT BEING SEEN. The ATT prompt has
+  # still never fired on a device: the 2026-07-16 ads pass was Android, and ATT
+  # is iOS-only. That run is owed (iPhone, profile mode) and is tracked in
+  # CLAUDE.md under Phase H -> Workstream 3.
   app_tracking_transparency: ^2.0.7
   # ── IN-APP PURCHASE (Remove-Ads IAP, commit 1 of 4) ─────────────────────────
   #
