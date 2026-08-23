@@ -9,6 +9,7 @@ import 'app_background.dart';
 import 'auth/auth_service.dart';
 import 'auth/profile_service.dart';
 import 'game_state_repository.dart';
+import 'iap/iap_service.dart';
 import 'puzzle_pool.dart';
 import 'settings_repository.dart';
 import 'stats_repository.dart';
@@ -234,23 +235,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
     navigator.popUntil((r) => r.isFirst);
   }
 
-  void _stubDialog(String title, String body) {
-    final wallpaperActive = appWallpaperNotifier.value != AppWallpaper.none;
-    showDialog<void>(
-      context: context,
-      builder: (_) => AlertDialog(
-        backgroundColor: wallpaperActive ? const Color(0xFF2A2A2A) : null,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
-        content: Text(body),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('OK'),
-          ),
-        ],
-      ),
-    );
+  /// Dispatches the Remove-Ads purchase and returns. The entitlement flips
+  /// later via purchaseStream -> _onPurchaseUpdates -> _applyEntitlement, which
+  /// updates removeAdsEntitledListenable and rebuilds the row. Touches no
+  /// context and calls no setState, so it needs no mounted guard.
+  ///
+  /// ⚠️ NOTHING VISIBLE HAPPENS TODAY, AND THAT IS THE SHIPPED-INERT STATE.
+  /// No console product exists, so queryProductDetails returns the id in
+  /// notFoundIDs and buyRemoveAds returns after a debugPrint. Not a bug.
+  void _removeAds() {
+    iap.buyRemoveAds();
+  }
+
+  /// Dispatches a restore and acknowledges when the CALL returns — never gated
+  /// on an entitlement that may or may not arrive later, per the IapService
+  /// contract. A restore that finds nothing is still a completed restore.
+  ///
+  /// `.then` rather than `async`, so the `mounted` check immediately precedes
+  /// the context use with no await between it and the read — the same shape
+  /// _deleteAccount achieves by capturing the messenger before its gap.
+  void _restorePurchases() {
+    iap.restorePurchases().then((_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Restore complete')));
+    });
   }
 
   @override
@@ -370,19 +380,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _InfoTile(label: 'Email', value: email),
           _Divider(),
         ],
-        _ActionTile(
-          label: 'Remove Ads',
-          onTap: () => _stubDialog(
-            'Remove Ads',
-            'In-app purchase coming in a future update.',
-          ),
+        // Swaps to a non-interactive "Purchased" row once entitled — there is
+        // nothing left to tap, and an enabled buy row for someone who already
+        // paid is the confusing case. Rebuilt by the notifier the entitlement's
+        // single writer updates, so the row cannot disagree with adsRemoved.
+        //
+        // ⚠️ NO PRICE IS SHOWN, DELIBERATELY. A hardcoded price is wrong in
+        // every storefront but one. If a price is ever wanted it comes from
+        // ProductDetails.price, which is store-localised and currency-correct.
+        ValueListenableBuilder<bool>(
+          valueListenable: removeAdsEntitledListenable,
+          builder: (context, entitled, _) => entitled
+              ? const _InfoTile(label: 'Remove Ads', value: 'Purchased')
+              : _ActionTile(label: 'Remove Ads', onTap: _removeAds),
         ),
         _Divider(),
-        _ActionTile(
-          label: 'Restore Purchases',
-          onTap: () =>
-              _stubDialog('Restore Purchases', 'No purchases to restore yet.'),
-        ),
+        _ActionTile(label: 'Restore Purchases', onTap: _restorePurchases),
         // Only shown when signed in — if requireAuth ever flips to false, a
         // not-signed-in user must not see a Log out row.
         if (user != null) ...[

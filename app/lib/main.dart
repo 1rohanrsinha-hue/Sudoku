@@ -22,6 +22,7 @@ import 'package:app_tracking_transparency/app_tracking_transparency.dart';
 import 'ads/ad_frequency.dart';
 import 'ads/ad_service.dart';
 import 'ads/banner_ad_slot.dart';
+import 'iap/iap_service.dart';
 import 'auth/firebase_options_dev.dart';
 import 'firebase_options.dart';
 import 'auth/auth_gate.dart';
@@ -312,6 +313,26 @@ void main() async {
   // assign chain, and sits after the whole block that contains it.
   ads = GoogleAdService();
   unawaited(ads.initialize());
+
+  // The Remove-Ads entitlement — the single assignment site for the `iap`
+  // global, and the one call that establishes the app-lifetime purchase
+  // subscription.
+  //
+  // ⛔ DELIBERATELY OUTSIDE `if (firebaseReady)`, for a different reason than
+  // ads above. An entitlement needs no Firebase at all: it is persisted in the
+  // device-global SettingsRepository, not in any uid-scoped store, precisely
+  // because a purchase belongs to the store account rather than the Firebase
+  // uid. Gating it on Firebase health would show ads to a player who had paid
+  // to remove them whenever Firebase init failed — the worst possible
+  // degradation direction for a paid feature.
+  //
+  // NOT awaited, same black-screen hazard as ads.initialize(). initEntitlement
+  // subscribes first and then reads the persisted flag under its own bounded,
+  // fail-open timeout; until it resolves the entitlement sits at its false
+  // seed, so ads show. A paying player briefly seeing ads is the acceptable
+  // direction; the paid tier being given away free is not.
+  iap = StoreIapService();
+  unawaited(initEntitlement());
 
   // MUST be set before any AudioPlayer is created, and is the whole reason the
   // win applause honours the iOS silent switch.
