@@ -113,6 +113,36 @@ Widening the gate to the app's other text surfaces is real work — a new set of
 regions, new foreground colours, and a decision about what to do with a
 wallpaper that fails one surface but passes another. It is not attempted here.
 
+## App icon — `app/assets/icon/`
+
+| File | Source | Licence | Added |
+|---|---|---|---|
+| `app_icon.png` | AI-generated with ChatGPT (OpenAI) | OpenAI terms of use — output owned by the user | 2026-08-23 |
+
+1024×1024, 8-bit RGB, **no alpha channel** (App Store validation rejects a
+1024 marketing icon containing transparency). Same licensing basis as the
+eleven wallpapers above — there is no third-party stock imagery in this app.
+
+The artwork derives from `twilight_hills.jpg`, the default wallpaper: the same
+crescent moon, layered indigo hills and right-edge sunset glow, with a 3×3
+Sudoku grid added. The Android adaptive icon's background colour `#082048` is
+the darkest indigo measured off that wallpaper, so the icon's mask margin and
+the app's own night sky are the same colour by construction, not by eye.
+
+> **This is a GENERATOR SOURCE, not a runtime asset.** It is deliberately NOT
+> declared under `flutter: assets:` — `flutter_launcher_icons` reads it from
+> disk at generation time, and declaring it would bundle 1 MB into every build
+> for a file no code ever loads. It is committed so the icon set is
+> reproducible from the repo alone. Regenerate with
+> `dart run flutter_launcher_icons` from `app/`; config lives in
+> `app/pubspec.yaml`.
+>
+> What actually ships is the *generated* set — `ios/Runner/Assets.xcassets/`
+> `AppIcon.appiconset/` (21 slots) and `android/app/src/main/res/`
+> (`mipmap-*/ic_launcher.png`, `mipmap-anydpi-v26/ic_launcher.xml`,
+> `drawable-*dpi/ic_launcher_foreground.png`, `values/colors.xml`). Those are
+> derived files; this master is the source of truth for all of them.
+
 ## Sounds — `app/assets/sounds/`
 
 | File | Source | Licence |
