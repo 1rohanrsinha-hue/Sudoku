@@ -10,6 +10,7 @@ class SettingsData {
     this.wallpaper = 'twilight_hills',
     this.hintCount = 3,
     this.mistakeLimit = 3,
+    this.removeAds = false,
   });
 
   final bool showErrors;
@@ -23,6 +24,21 @@ class SettingsData {
   final int hintCount;
   final int mistakeLimit;
 
+  // The Remove-Ads entitlement, cached locally so it survives relaunch without
+  // a store round-trip. DEVICE-GLOBAL, deliberately: it lives here beside the
+  // other device-global settings and NOT in the uid-scoped stores
+  // (StatsRepository, GameStateRepository). A purchase belongs to the Apple ID
+  // / Google account, not the Firebase uid — one person can sign in with two
+  // Firebase accounts under one store account, and uid-scoping would show them
+  // ads they had paid to remove. It is a CACHE, never the source of truth; the
+  // store is, and Restore Purchases is the recovery path.
+  //
+  // Absent key means false, which is why no migration is owed: every install
+  // predating the IAP resolves to `?? false` — un-entitled, ads shown. That is
+  // the only defensible reading of a never-written key, and it matches the
+  // entitlement's fail-open seed in iap/iap_service.dart.
+  final bool removeAds;
+
   SettingsData copyWith({
     bool? showErrors,
     bool? timerVisible,
@@ -32,6 +48,7 @@ class SettingsData {
     String? wallpaper,
     int? hintCount,
     int? mistakeLimit,
+    bool? removeAds,
   }) => SettingsData(
     showErrors: showErrors ?? this.showErrors,
     timerVisible: timerVisible ?? this.timerVisible,
@@ -41,6 +58,7 @@ class SettingsData {
     wallpaper: wallpaper ?? this.wallpaper,
     hintCount: hintCount ?? this.hintCount,
     mistakeLimit: mistakeLimit ?? this.mistakeLimit,
+    removeAds: removeAds ?? this.removeAds,
   );
 }
 
@@ -53,6 +71,7 @@ class SettingsRepository {
   static const _keyWallpaper = 'sudoku_setting_wallpaper';
   static const _keyHintCount = 'sudoku_setting_hint_count';
   static const _keyMistakeLimit = 'sudoku_setting_mistake_limit';
+  static const _keyRemoveAds = 'sudoku_setting_remove_ads';
 
   // Any absent or out-of-range value snaps to 3 — total by construction, so a
   // corrupt or legacy pref can never surface a budget outside {3,4,5,6}.
@@ -76,6 +95,9 @@ class SettingsRepository {
       // absent-key case fall to 3 too, so the two never diverge.
       hintCount: _clampBudget(prefs.getInt(_keyHintCount)),
       mistakeLimit: _clampBudget(prefs.getInt(_keyMistakeLimit)),
+      // Absent means false — an install predating the IAP is un-entitled, ads
+      // shown. Same fail-open direction as the entitlement's in-memory seed.
+      removeAds: prefs.getBool(_keyRemoveAds) ?? false,
     );
   }
 
@@ -89,5 +111,6 @@ class SettingsRepository {
     await prefs.setString(_keyWallpaper, data.wallpaper);
     await prefs.setInt(_keyHintCount, data.hintCount);
     await prefs.setInt(_keyMistakeLimit, data.mistakeLimit);
+    await prefs.setBool(_keyRemoveAds, data.removeAds);
   }
 }
