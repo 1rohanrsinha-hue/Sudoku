@@ -243,6 +243,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// ⚠️ NOTHING VISIBLE HAPPENS TODAY, AND THAT IS THE SHIPPED-INERT STATE.
   /// No console product exists, so queryProductDetails returns the id in
   /// notFoundIDs and buyRemoveAds returns after a debugPrint. Not a bug.
+  ///
+  /// ⚠️ NO CALLER TODAY — the "Remove Ads" row was removed from the ACCOUNT
+  /// section after Apple's Guideline 2.1(a) rejection. Kept live and wired so
+  /// restoring the row is a UI-only change once the store product exists.
+  // ignore: unused_element
   void _removeAds() {
     iap.buyRemoveAds();
   }
@@ -254,6 +259,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// `.then` rather than `async`, so the `mounted` check immediately precedes
   /// the context use with no await between it and the read — the same shape
   /// _deleteAccount achieves by capturing the messenger before its gap.
+  ///
+  /// ⚠️ NO CALLER TODAY — see _removeAds above. Apple requires a Restore
+  /// Purchases affordance only where a purchase is offered; with the buy row
+  /// gone there is nothing to restore, and both rows return together.
+  // ignore: unused_element
   void _restorePurchases() {
     iap.restorePurchases().then((_) {
       if (!mounted) return;
@@ -380,26 +390,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _InfoTile(label: 'Email', value: email),
           _Divider(),
         ],
-        // Swaps to a non-interactive "Purchased" row once entitled — there is
-        // nothing left to tap, and an enabled buy row for someone who already
-        // paid is the confusing case. Rebuilt by the notifier the entitlement's
-        // single writer updates, so the row cannot disagree with adsRemoved.
+        // ⚠️ THE "Remove Ads" AND "Restore Purchases" ROWS ARE DELIBERATELY
+        // ABSENT. Apple rejected the first submission under Guideline 2.1(a)
+        // (App Completeness) because the UI offered a Remove-Ads purchase with
+        // no store product behind it. The IAP layer below the UI is untouched
+        // and still live (_removeAds / _restorePurchases, iap/iap_service.dart,
+        // the removeAdsEntitled seam in ads/ad_service.dart) — only the two
+        // rows are gone. Restore them in the same commit that creates the
+        // console products, NOT before: a visible row with no product is
+        // exactly what was rejected.
         //
-        // ⚠️ NO PRICE IS SHOWN, DELIBERATELY. A hardcoded price is wrong in
-        // every storefront but one. If a price is ever wanted it comes from
-        // ProductDetails.price, which is store-localised and currency-correct.
-        ValueListenableBuilder<bool>(
-          valueListenable: removeAdsEntitledListenable,
-          builder: (context, entitled, _) => entitled
-              ? const _InfoTile(label: 'Remove Ads', value: 'Purchased')
-              : _ActionTile(label: 'Remove Ads', onTap: _removeAds),
-        ),
-        _Divider(),
-        _ActionTile(label: 'Restore Purchases', onTap: _restorePurchases),
         // Only shown when signed in — if requireAuth ever flips to false, a
         // not-signed-in user must not see a Log out row.
+        //
+        // The leading _Divider() this block used to open with is gone with the
+        // rows above it: the Email row already emits a trailing divider, and
+        // keeping both would double the rule between Email and Log out.
         if (user != null) ...[
-          _Divider(),
           _ActionTile(
             label: 'Log out',
             labelColor: const Color(0xFFD32F2F),
