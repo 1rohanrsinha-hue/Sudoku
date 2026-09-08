@@ -180,23 +180,37 @@ dev_dependencies:
 # no alpha channel (verified: `hasAlpha: no`). App Store validation rejects a
 # 1024 marketing icon containing transparency, so the net stays regardless.
 #
-# The adaptive background #082048 is the darkest indigo measured off
-# twilight_hills.jpg (the default wallpaper), so the icon's mask-safe margin
-# matches the app's own night sky rather than an invented colour.
+# ⚠️ THE ACCEPTED-TRIM NOTE THAT USED TO SIT HERE IS OBSOLETE (2026-09-08).
+# It reasoned about the crescent moon (upper-left) and horizon glow (right edge)
+# of the twilight_hills-derived art being trimmed by Android's mask, reviewed and
+# accepted on 2026-08-23. THAT ARTWORK NO LONGER EXISTS — the icon is now a
+# white-field 3x3 grid with a blue cursor, recomposed into the centre. There is
+# no trim to accept any more, so do not carry the old decision forward.
 #
-# ⚠️ adaptive_icon_foreground IS THE FULL-BLEED SQUARE, and that is a REVIEWED
-# DECISION, not an oversight. Android's adaptive mask guarantees only the centre
-# 66% of the canvas, so the crescent moon (upper-left) and the horizon glow
-# (right edge) are trimmed on device. Rohan reviewed the masked output and
-# accepted the trim on 2026-08-23; we ship as configured. Swapping to a padded
-# foreground (grid + moon centred at ~60-66% on transparency) is a one-line
-# change here plus a regenerate, if an on-device preview ever warrants it.
+# ⚠️ NO TRIM RISK ON EITHER PLATFORM, BY CONSTRUCTION — and it is measured, not
+# assumed. The art's own content carries ~30% margins (bounds x 304..720 of 1024,
+# max radius 257.6px against the 61% safe circle's 312.3px, 55px spare). Compose
+# that with ic_launcher.xml's 16% adaptive inset and the content lands at ~27.6%
+# of the adaptive canvas, i.e. about 41% of the visible masked area. Well inside
+# the safe circle with room to spare. The PREDECESSOR failed exactly this test
+# (digits ran x 4..1020, edge to edge, and Android sliced them) -- so re-measure
+# any replacement against the 61% circle BEFORE regenerating. See
+# docs/ASSETS.md for the full table.
+#
+# ⚠️ adaptive_icon_foreground IS THE FULL-BLEED SQUARE **as a source file**, but
+# it is NOT full-bleed in the adaptive layer: ic_launcher.xml wraps it in
+# <inset android:inset="16%" />, so it covers the centre 68% of the 108dp canvas
+# against a 72dp (66.6%) mask -- about 0.7dp of cover per side. A stock mask
+# shows no background; an OEM mask revealing more than 72dp would expose a band.
+# That is why adaptive_icon_background is #FFFFFF (was #082048): white blends
+# invisibly into the icon's own white field, where the old indigo would have
+# painted a dark rim. Do NOT revert it believing the background never shows.
 flutter_launcher_icons:
   image_path: "assets/icon/app_icon.png"
   android: true
   ios: true
   remove_alpha_ios: true
-  adaptive_icon_background: "#082048"
+  adaptive_icon_background: "#FFFFFF"
   adaptive_icon_foreground: "assets/icon/app_icon.png"
   min_sdk_android: 24
 

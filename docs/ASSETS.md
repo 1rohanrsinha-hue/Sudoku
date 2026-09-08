@@ -117,17 +117,50 @@ wallpaper that fails one surface but passes another. It is not attempted here.
 
 | File | Source | Licence | Added |
 |---|---|---|---|
-| `app_icon.png` | AI-generated with ChatGPT (OpenAI) | OpenAI terms of use — output owned by the user | 2026-08-23 |
+| `app_icon.png` | AI-generated with ChatGPT (OpenAI) | OpenAI terms of use — output owned by the user | 2026-09-08 (replaced the 2026-08-23 art) |
 
 1024×1024, 8-bit RGB, **no alpha channel** (App Store validation rejects a
 1024 marketing icon containing transparency). Same licensing basis as the
 eleven wallpapers above — there is no third-party stock imagery in this app.
 
-The artwork derives from `twilight_hills.jpg`, the default wallpaper: the same
-crescent moon, layered indigo hills and right-edge sunset glow, with a 3×3
-Sudoku grid added. The Android adaptive icon's background colour `#082048` is
-the darkest indigo measured off that wallpaper, so the icon's mask margin and
-the app's own night sky are the same colour by construction, not by eye.
+**The artwork is a white-field 3×3 Sudoku grid** — black grid lines and black
+digits (`1 2 ⋅ / 6 ⋅ 4 / 7 8 9`) on a light card, with a blue macOS-style arrow
+cursor over the centre as the focal point.
+
+> **⚠️ THIS REPLACED THE `twilight_hills`-DERIVED ART (2026-09-08), AND THE OLD
+> DESCRIPTION IS GONE FOR A REASON — do not restore it from `docs/HISTORY.md`
+> or from a stale memory.** The previous icon derived from the default wallpaper
+> (crescent moon, layered indigo hills, right-edge sunset glow), which is why
+> the adaptive background used to be `#082048` — the darkest indigo measured off
+> that wallpaper. **None of that artwork remains**, so none of that reasoning
+> applies; `#082048` would now paint a dark indigo rim against a white icon.
+
+**Content sits inside the Android adaptive safe zone BY MEASUREMENT, not by
+eye** — this is the property the file exists to hold, and the one to re-verify
+on any future icon change:
+
+| Measure | Value |
+|---|---|
+| Visible content bounds | `x 304..720`, `y 310..720` |
+| Margin, each side | ~30% |
+| Max content radius from centre | **257.6 px** |
+| Android 61% safe circle | **312.3 px** → survives, 55 px spare |
+| Centre 66.6% mask box (`171..853`) | fully inside |
+
+The predecessor failed exactly this: its digits ran edge to edge (`x 4..1020`),
+so Android's centre-crop sliced them and the icon became unrecognisable. **Any
+replacement must be re-measured against the 61% circle before it is
+regenerated** — a source that merely *looks* centred is not evidence.
+
+**Adaptive background is `#FFFFFF`** (`adaptive_icon_background`, was `#082048`).
+The foreground is **not** full-bleed in the adaptive layer: `ic_launcher.xml`
+wraps it in `<inset android:inset="16%" />`, so the drawable covers the centre
+68% of the 108dp canvas against a 72dp (66.6%) mask window — roughly 0.7dp of
+cover per side. A stock mask shows no background at all, but an OEM mask that
+reveals more than 72dp would expose a band. White makes that band blend
+invisibly into the icon's own white field; the old indigo would have shown as a
+rim. **Do not "restore" `#082048` on the grounds that the background never
+shows — it very nearly does.**
 
 > **This is a GENERATOR SOURCE, not a runtime asset.** It is deliberately NOT
 > declared under `flutter: assets:` — `flutter_launcher_icons` reads it from
