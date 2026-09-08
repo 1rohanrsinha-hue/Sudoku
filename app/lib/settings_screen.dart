@@ -379,34 +379,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onTap: _confirmReset,
           ),
         ],
-        const SizedBox(height: 24),
-        _SectionHeader('ACCOUNT'),
-        // Read-only: which account am I signed in as. Gate is deliberately
-        // narrower than the Log out / Delete Account gate below — a signed-in
-        // user with no email (impossible today: email/password is the only
-        // provider) hides this row rather than showing a placeholder, and
-        // still sees the action rows.
-        if (email != null && email.isNotEmpty) ...[
-          _InfoTile(label: 'Email', value: email),
-          _Divider(),
-        ],
-        // ⚠️ THE "Remove Ads" AND "Restore Purchases" ROWS ARE DELIBERATELY
-        // ABSENT. Apple rejected the first submission under Guideline 2.1(a)
-        // (App Completeness) because the UI offered a Remove-Ads purchase with
-        // no store product behind it. The IAP layer below the UI is untouched
-        // and still live (_removeAds / _restorePurchases, iap/iap_service.dart,
-        // the removeAdsEntitled seam in ads/ad_service.dart) — only the two
-        // rows are gone. Restore them in the same commit that creates the
-        // console products, NOT before: a visible row with no product is
-        // exactly what was rejected.
+        // ⚠️ THE GATE COVERS THE WHOLE SECTION — spacer, header AND rows — not
+        // just the rows. It used to guard only the rows while the header and its
+        // spacer sat outside it, which was invisible while requireAuth was true
+        // (there was always a signed-in user, so the rows always rendered under
+        // the header). requireAuth is false as of the auth bypass, so that
+        // arrangement rendered a bare "ACCOUNT" heading with nothing beneath it
+        // on a screen every player can open. A section header is not a thing to
+        // show on its own; it belongs to its rows and lives or dies with them.
         //
-        // Only shown when signed in — if requireAuth ever flips to false, a
-        // not-signed-in user must not see a Log out row.
-        //
-        // The leading _Divider() this block used to open with is gone with the
-        // rows above it: the Email row already emits a trailing divider, and
-        // keeping both would double the rule between Email and Log out.
+        // With requireAuth false this renders NEVER, which is correct — there is
+        // no account to show. Flip the flag back and the section returns intact.
         if (user != null) ...[
+          const SizedBox(height: 24),
+          _SectionHeader('ACCOUNT'),
+          // Read-only: which account am I signed in as. Gate is deliberately
+          // narrower than the enclosing one — a signed-in user with no email
+          // (impossible today: email/password is the only provider) hides this
+          // row rather than showing a placeholder, and still sees the action
+          // rows below.
+          if (email != null && email.isNotEmpty) ...[
+            _InfoTile(label: 'Email', value: email),
+            _Divider(),
+          ],
+          // ⚠️ THE "Remove Ads" AND "Restore Purchases" ROWS ARE DELIBERATELY
+          // ABSENT. Apple rejected the first submission under Guideline 2.1(a)
+          // (App Completeness) because the UI offered a Remove-Ads purchase with
+          // no store product behind it. The IAP layer below the UI is untouched
+          // and still live (_removeAds / _restorePurchases, iap/iap_service.dart,
+          // the removeAdsEntitled seam in ads/ad_service.dart) — only the two
+          // rows are gone. Restore them in the same commit that creates the
+          // console products, NOT before: a visible row with no product is
+          // exactly what was rejected.
+          //
+          // The leading _Divider() this block used to open with is gone with the
+          // rows above it: the Email row already emits a trailing divider, and
+          // keeping both would double the rule between Email and Log out.
           _ActionTile(
             label: 'Log out',
             labelColor: const Color(0xFFD32F2F),

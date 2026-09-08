@@ -19,6 +19,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:app_tracking_transparency/app_tracking_transparency.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'ads/ad_frequency.dart';
 import 'ads/ad_service.dart';
 import 'ads/banner_ad_slot.dart';
@@ -41,6 +42,7 @@ import 'puzzle_loading.dart';
 import 'puzzle_pool.dart';
 import 'rules_screen.dart';
 import 'difficulty_parsing.dart';
+import 'uid_migration.dart';
 import 'user_scope.dart';
 
 final _themeModeNotifier = ValueNotifier<ThemeMode>(ThemeMode.light);
@@ -356,6 +358,21 @@ void main() async {
     _audioSessionReady = false;
     debugPrint('Audio session config failed (non-fatal): $e\n$st');
   }
+
+  // One-time uid -> guest data migration for the requireAuth flip. MUST run
+  // before the first uid-scoped repository read, which is
+  // SelectionScreen.initState's GameStateRepository(_scope).load() — so
+  // anywhere before runApp qualifies, and here it shares the SharedPreferences
+  // instance that SettingsRepository is about to open anyway. Awaited (not
+  // unawaited) precisely because the ordering against that first read is the
+  // whole point.
+  //
+  // Not a black-screen hazard despite being an await before runApp: this is a
+  // local platform channel with no network call in it, unlike the two awaits
+  // that earned that warning (useAuthEmulator, which HANGS rather than throws
+  // when the emulator is unreachable, and the UMP consent round-trip). It also
+  // cannot throw — migrateUidDataToGuest swallows everything by contract.
+  await migrateUidDataToGuest(await SharedPreferences.getInstance());
 
   final settings = await SettingsRepository().load();
   _themeModeNotifier.value = settings.darkMode

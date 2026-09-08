@@ -8,7 +8,24 @@ import 'login_screen.dart';
 import 'profile_service.dart';
 import 'welcome_screen.dart';
 
-const requireAuth = true;
+// ⚠️ FLIPPED TO false — the app is playable with NO login. Auth is BYPASSED,
+// not removed: every file under lib/auth/ is still here and still compiles, the
+// firebase_auth / cloud_firestore dependencies are untouched, and firestore.
+// rules still carries its owner-lock. Flipping this back to true restores the
+// entire sign-in flow with no other change.
+//
+// The false branch below is the whole of the bypass — AuthGate returns
+// SelectionScreen before it ever reads authStatusNotifier, so LoginScreen, the
+// email-verification screen and the profile-completion screen become
+// unreachable on every launch, and the cold-launch Firestore users/{uid} read
+// in _SignedInGate never fires.
+//
+// Everything downstream already tolerated this: currentUserScope() resolves to
+// kGuestScope with no signed-in user (user_scope.dart), and Settings' Log out /
+// Delete Account / Email rows are already gated on `user != null`, so they
+// simply do not render. See migrateUidDataToGuest (uid_migration.dart) for how
+// pre-flip per-uid saves and stats reach the guest namespace.
+const requireAuth = false;
 
 class AuthGate extends StatelessWidget {
   const AuthGate({super.key});
