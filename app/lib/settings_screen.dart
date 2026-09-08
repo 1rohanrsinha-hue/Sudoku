@@ -6,6 +6,11 @@ import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:app_tracking_transparency/app_tracking_transparency.dart';
 import 'analytics/analytics_service.dart';
 import 'app_background.dart';
+// auth_config.dart is a LEAF file with no imports of its own, so this is safe
+// to import from anywhere — no cycle. Reaching the same const through
+// auth_gate.dart would NOT be: that file imports main.dart, which imports this
+// one. Keep reading requireAuth from the config, never from the gate.
+import 'auth/auth_config.dart' show requireAuth;
 import 'auth/auth_service.dart';
 import 'auth/profile_service.dart';
 import 'game_state_repository.dart';
@@ -388,9 +393,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
         // on a screen every player can open. A section header is not a thing to
         // show on its own; it belongs to its rows and lives or dies with them.
         //
-        // With requireAuth false this renders NEVER, which is correct — there is
-        // no account to show. Flip the flag back and the section returns intact.
-        if (user != null) ...[
+        // ⚠️ THE requireAuth TERM IS LOAD-BEARING AND IS NOT REDUNDANT WITH
+        // `user != null` — do not "simplify" it away. The two test different
+        // things: requireAuth is whether this build HAS a sign-in flow at all,
+        // and user != null is whether a session happens to exist.
+        //
+        // They come apart on exactly one case, which is the reason this term
+        // exists: an EXISTING player who signed in BEFORE the auth bypass
+        // shipped. Flipping requireAuth changed ROUTING only — it signs nobody
+        // out, no startup path calls signOut, and Firebase Auth restores the
+        // persisted session at launch — so `currentUser` stays non-null for that
+        // player forever. On `user != null` alone they would still see Email,
+        // Log out and Delete Account in a build where LoginScreen is
+        // unreachable, i.e. a Log out button with no way back in.
+        //
+        // Gating on requireAuth hides the section for EVERYONE while the bypass
+        // is on, legacy session or not. Nothing is deleted: _logout,
+        // _deleteAccount, AuthService, the confirm dialogs and every auth screen
+        // are untouched. Flip requireAuth back to true and the section returns
+        // exactly as it was, still correctly gated on user != null underneath.
+        if (requireAuth && user != null) ...[
           const SizedBox(height: 24),
           _SectionHeader('ACCOUNT'),
           // Read-only: which account am I signed in as. Gate is deliberately

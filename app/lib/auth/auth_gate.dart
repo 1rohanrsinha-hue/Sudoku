@@ -2,36 +2,27 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import '../app_background.dart';
 import '../main.dart' show SelectionScreen;
+import 'auth_config.dart';
 import 'auth_service.dart';
 import 'auth_state.dart';
 import 'login_screen.dart';
 import 'profile_service.dart';
 import 'welcome_screen.dart';
 
-// ⚠️ FLIPPED TO false — the app is playable with NO login. Auth is BYPASSED,
-// not removed: every file under lib/auth/ is still here and still compiles, the
-// firebase_auth / cloud_firestore dependencies are untouched, and firestore.
-// rules still carries its owner-lock. Flipping this back to true restores the
-// entire sign-in flow with no other change.
-//
-// The false branch below is the whole of the bypass — AuthGate returns
-// SelectionScreen before it ever reads authStatusNotifier, so LoginScreen, the
-// email-verification screen and the profile-completion screen become
-// unreachable on every launch, and the cold-launch Firestore users/{uid} read
-// in _SignedInGate never fires.
-//
-// Everything downstream already tolerated this: currentUserScope() resolves to
-// kGuestScope with no signed-in user (user_scope.dart), and Settings' Log out /
-// Delete Account / Email rows are already gated on `user != null`, so they
-// simply do not render. See migrateUidDataToGuest (uid_migration.dart) for how
-// pre-flip per-uid saves and stats reach the guest namespace.
-const requireAuth = false;
+// requireAuth now lives in auth_config.dart — a leaf file with no imports, so
+// the UI can read it without importing this widget (which imports main.dart,
+// which imports settings_screen.dart; reaching the const through here closed an
+// import cycle). The flag's full rationale lives beside the const, not here.
 
 class AuthGate extends StatelessWidget {
   const AuthGate({super.key});
 
   @override
   Widget build(BuildContext context) {
+    // The whole of the auth bypass: with requireAuth false this returns before
+    // authStatusNotifier is ever read, so LoginScreen, _EmailVerificationScreen
+    // and _ProfileCompletionScreen below are unreachable, and _SignedInGate's
+    // cold-launch Firestore users/{uid} read never fires. See auth_config.dart.
     if (!requireAuth) return const SelectionScreen();
     return ValueListenableBuilder<AuthStatus>(
       valueListenable: authStatusNotifier,
